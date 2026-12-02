@@ -6,6 +6,8 @@ use smash_arc::{
     ArcFile, ArcLookup, FileDataIdx, FileNode, GLOBAL_LABELS, Hash40, Region, SearchCache,
 };
 
+use crate::preferences::IntegerDisplayFormat;
+
 pub const ROOT_PATH: &str = "/";
 
 pub struct ArcData {
@@ -71,9 +73,8 @@ pub enum FileNodeInfo {
         is_compressed: bool,
         is_regional: bool,
         is_shared: bool,
-        // TODO: usize for bytes and add formatting logic with tests
-        compressed_size: SharedString,
-        decompressed_size: SharedString,
+        compressed_size: u64,
+        decompressed_size: u64,
     },
 }
 
@@ -99,21 +100,21 @@ impl FileNodeInfo {
         }
     }
 
-    pub fn compressed_size(&self) -> &str {
+    pub fn compressed_size(&self, display_format: IntegerDisplayFormat) -> String {
         match self {
-            FileNodeInfo::Folder { .. } => "",
+            FileNodeInfo::Folder { .. } => String::new(),
             FileNodeInfo::File {
                 compressed_size, ..
-            } => compressed_size,
+            } => format_size_in_bytes(*compressed_size, display_format),
         }
     }
 
-    pub fn decompressed_size(&self) -> &str {
+    pub fn decompressed_size(&self, display_format: IntegerDisplayFormat) -> String {
         match self {
-            FileNodeInfo::Folder { .. } => "",
+            FileNodeInfo::Folder { .. } => String::new(),
             FileNodeInfo::File {
                 decompressed_size, ..
-            } => decompressed_size,
+            } => format_size_in_bytes(*decompressed_size, display_format),
         }
     }
 
@@ -252,8 +253,8 @@ fn file_info(arc: &ArcFile, hash: Hash40, region: Region) -> FileNodeInfo {
             is_compressed: info.is_compressed,
             is_regional: info.is_regional,
             is_shared: info.is_shared,
-            compressed_size: info.comp_size.to_string().into(),
-            decompressed_size: info.decomp_size.to_string().into(),
+            compressed_size: info.comp_size,
+            decompressed_size: info.decomp_size,
         }
     } else {
         // TODO: How to handle missing data.
@@ -364,4 +365,78 @@ pub fn arc_file_count(arc: &ArcFile) -> usize {
 fn hash_name(hash: Hash40) -> String {
     hash.global_label()
         .unwrap_or_else(|| format!("{:010X}", hash.0))
+}
+
+const GIGABYTE_BYTES: u64 = 1024 * 1024 * 1024;
+const MEGABYTE_BYTES: u64 = 1024 * 1024;
+const KILOBYTE_BYTES: u64 = 1024;
+
+fn format_size_in_bytes(value: u64, display_format: IntegerDisplayFormat) -> String {
+    match display_format {
+        IntegerDisplayFormat::Decimal => {
+            // Using MB, KB, etc only makes sense for decimal.
+            if value > GIGABYTE_BYTES {
+                format!("{:.2} GB", value as f64 / GIGABYTE_BYTES as f64)
+            } else if value > MEGABYTE_BYTES {
+                format!("{:.2} MB", value as f64 / MEGABYTE_BYTES as f64)
+            } else {
+                format!("{:.2} KB", value as f64 / KILOBYTE_BYTES as f64)
+            }
+        }
+        IntegerDisplayFormat::Hexadecimal => format!("0x{value:0X} bytes"),
+        IntegerDisplayFormat::Binary => format!("0b{value:0b} bytes"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_sizes_decimal() {
+        assert_eq!(
+            "0.50 KB",
+            format_size_in_bytes(512, IntegerDisplayFormat::Decimal)
+        );
+        assert_eq!(
+            "37.35 KB",
+            format_size_in_bytes(38242, IntegerDisplayFormat::Decimal)
+        );
+        assert_eq!(
+            "16.00 MB",
+            format_size_in_bytes(16777392, IntegerDisplayFormat::Decimal)
+        );
+        assert_eq!(
+            "1.50 GB",
+            format_size_in_bytes(1610612736, IntegerDisplayFormat::Decimal)
+        );
+    }
+
+    #[test]
+    fn format_sizes_hex() {
+        assert_eq!(
+            "0x200 bytes",
+            format_size_in_bytes(512, IntegerDisplayFormat::Hexadecimal)
+        );
+        assert_eq!(
+            "0x9562 bytes",
+            format_size_in_bytes(38242, IntegerDisplayFormat::Hexadecimal)
+        );
+        assert_eq!(
+            "0x10000B0 bytes",
+            format_size_in_bytes(16777392, IntegerDisplayFormat::Hexadecimal)
+        );
+        assert_eq!(
+            "0x60000000 bytes",
+            format_size_in_bytes(1610612736, IntegerDisplayFormat::Hexadecimal)
+        );
+    }
+
+    #[test]
+    fn format_sizes_binary() {
+        assert_eq!(
+            "0b1000000000 bytes",
+            format_size_in_bytes(512, IntegerDisplayFormat::Binary)
+        );
+    }
 }

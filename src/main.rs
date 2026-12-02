@@ -29,11 +29,12 @@ use gpui_kit::{
 };
 use rfd::AsyncFileDialog;
 use smash_arc::Hash40;
+use strum::IntoEnumIterator;
 
 use crate::{
     arc::{ArcData, FileNodeInfo, arc_file_count, arc_version, load_files, search_arc},
     path_bar::PathBar,
-    preferences::ApplicationPreferences,
+    preferences::{ApplicationPreferences, IntegerDisplayFormat, VisualTheme},
 };
 
 mod arc;
@@ -80,10 +81,11 @@ fn application_directory() -> std::path::PathBuf {
 struct ArcFilesTableDelegate {
     files: Vec<FileNodeInfo>,
     columns: Vec<Column>,
+    preferences: Entity<ApplicationPreferences>,
 }
 
 impl ArcFilesTableDelegate {
-    fn new(files: Vec<FileNodeInfo>) -> Self {
+    fn new(files: Vec<FileNodeInfo>, preferences: Entity<ApplicationPreferences>) -> Self {
         Self {
             files,
             columns: vec![
@@ -98,6 +100,7 @@ impl ArcFilesTableDelegate {
                     .width(px(200.0))
                     .sortable(),
             ],
+            preferences,
         }
     }
 }
@@ -120,10 +123,12 @@ impl TableDelegate for ArcFilesTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let row = &self.files[row_ix];
         let col = &self.columns[col_ix];
+
+        let display_format = self.preferences.read(cx).display_format;
 
         // TODO: manually set background colors without opacity
         match col.key.as_ref() {
@@ -141,8 +146,8 @@ impl TableDelegate for ArcFilesTableDelegate {
             "description" => row.description().to_string().into_any_element(),
             // TODO: where to handle size formatting?
             // TODO: port formatting from arcexplorer with tests
-            "compressed_size" => row.compressed_size().to_string().into_any_element(),
-            "decompressed_size" => row.decompressed_size().to_string().into_any_element(),
+            "compressed_size" => row.compressed_size(display_format).into_any_element(),
+            "decompressed_size" => row.decompressed_size(display_format).into_any_element(),
             _ => div().into_any_element(),
         }
     }
@@ -195,22 +200,40 @@ impl TableDelegate for ArcFilesTableDelegate {
             "compressed_size" => match sort {
                 ColumnSort::Default => (),
                 ColumnSort::Ascending => {
-                    self.files.sort_by_key(|f| f.compressed_size().to_string());
+                    self.files.sort_by_key(|f| match f {
+                        FileNodeInfo::Folder { .. } => 0,
+                        FileNodeInfo::File {
+                            compressed_size, ..
+                        } => *compressed_size,
+                    });
                 }
                 ColumnSort::Descending => {
-                    self.files.sort_by_key(|f| f.compressed_size().to_string());
+                    self.files.sort_by_key(|f| match f {
+                        FileNodeInfo::Folder { .. } => 0,
+                        FileNodeInfo::File {
+                            compressed_size, ..
+                        } => *compressed_size,
+                    });
                     self.files.reverse();
                 }
             },
             "decompressed_size" => match sort {
                 ColumnSort::Default => (),
                 ColumnSort::Ascending => {
-                    self.files
-                        .sort_by_key(|f| f.decompressed_size().to_string());
+                    self.files.sort_by_key(|f| match f {
+                        FileNodeInfo::Folder { .. } => 0,
+                        FileNodeInfo::File {
+                            decompressed_size, ..
+                        } => *decompressed_size,
+                    });
                 }
                 ColumnSort::Descending => {
-                    self.files
-                        .sort_by_key(|f| f.decompressed_size().to_string());
+                    self.files.sort_by_key(|f| match f {
+                        FileNodeInfo::Folder { .. } => 0,
+                        FileNodeInfo::File {
+                            decompressed_size, ..
+                        } => *decompressed_size,
+                    });
                     self.files.reverse();
                 }
             },
@@ -320,6 +343,7 @@ impl Application {
         });
         println!("Load ARC: {:?}", start.elapsed());
 
+        // TODO: make this global?
         let preferences = cx.new(|_cx| preferences);
 
         initialize_keybindings(cx);
@@ -337,8 +361,15 @@ impl Application {
             })
             .unwrap_or_default();
 
-        let delegate = ArcFilesTableDelegate::new(files);
+        let delegate = ArcFilesTableDelegate::new(files, preferences.clone());
         let table = cx.new(|cx| {
+            // Update the table when any preferences change like display format.
+            // TODO: store this subscription?
+            cx.observe(&preferences, |_, _, cx| {
+                cx.notify();
+            })
+            .detach();
+
             TableState::new(delegate, window, cx)
                 .sortable(true)
                 .col_movable(false)
@@ -436,7 +467,7 @@ impl Application {
             },
         );
 
-        let details_panel = cx.new(|cx| FileDetailsPanel::new(window, cx));
+        let details_panel = cx.new(|cx| FileDetailsPanel::new(window, cx, preferences.clone()));
 
         let path_bar = cx.new(|cx| PathBar::new(arc::ROOT_PATH.into(), window, cx));
 
@@ -791,10 +822,15 @@ impl ListDelegate for SharedFilesListDelegate {
 struct FileDetailsPanel {
     file: Entity<Option<FileNodeInfo>>,
     shared_file_list: Entity<ListState<SharedFilesListDelegate>>,
+    preferences: Entity<ApplicationPreferences>,
 }
 
 impl FileDetailsPanel {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        preferences: Entity<ApplicationPreferences>,
+    ) -> Self {
         let file = cx.new(|_cx| None);
 
         let shared_file_list =
@@ -803,6 +839,7 @@ impl FileDetailsPanel {
         Self {
             file,
             shared_file_list,
+            preferences,
         }
     }
 }
@@ -814,6 +851,8 @@ impl Render for FileDetailsPanel {
         // TODO: avoid string cloning?
         // TODO: use the appropriate icon or thumbnail based on file type
         // TODO: This doesn't update when first entering a folder?
+        let display_format = self.preferences.read(cx).display_format;
+
         if let Some(file) = self.file.read(cx) {
             v_flex()
                 .size_full()
@@ -833,8 +872,6 @@ impl Render for FileDetailsPanel {
                         description,
                         is_compressed,
                         is_regional,
-                        compressed_size,
-                        decompressed_size,
                         ..
                     } => div()
                         .grid()
@@ -846,9 +883,9 @@ impl Render for FileDetailsPanel {
                         .child("Compressed")
                         .child(if *is_compressed { "True" } else { "False" })
                         .child("Compressed Size")
-                        .child(compressed_size.clone())
+                        .child(file.compressed_size(display_format))
                         .child("Decompressed Size")
-                        .child(decompressed_size.clone())
+                        .child(file.decompressed_size(display_format))
                         .when(*is_regional, |this| {
                             this.child(
                                 h_flex()
@@ -1054,10 +1091,11 @@ fn update_table_column_sizes(
 // TODO: create actions for opening folder and file
 struct PreferencesWindow {
     preferences: Entity<ApplicationPreferences>,
-    application_theme_select: Entity<SelectState<Vec<String>>>,
-    display_format_select: Entity<SelectState<Vec<String>>>,
+    application_theme_select: Entity<SelectState<Vec<EnumSelectItem<VisualTheme>>>>,
+    display_format_select: Entity<SelectState<Vec<EnumSelectItem<IntegerDisplayFormat>>>>,
     extract_location_input: Entity<InputBaseState<InputMode>>,
     arc_startup_input: Entity<InputBaseState<InputMode>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl PreferencesWindow {
@@ -1067,27 +1105,35 @@ impl PreferencesWindow {
         preferences: Entity<ApplicationPreferences>,
     ) -> Self {
         // TODO: initialize these values from preferences.
-        let application_theme_select = cx.new(|cx| {
-            SelectState::new(
-                vec!["Light".to_string(), "Dark".to_string()],
-                Some(IndexPath::new(1)),
-                window,
-                cx,
-            )
-        });
+        let application_theme_select =
+            cx.new(|cx| enum_select_state(preferences.read(cx).theme, window, cx));
+        let application_theme_select_sub = cx.subscribe_in(
+            &application_theme_select,
+            window,
+            |this, _select, event, _window, cx| {
+                if let SelectEvent::Confirm(Some(value)) = event {
+                    this.preferences.update(cx, |state, cx| {
+                        state.theme = *value;
+                        cx.notify()
+                    });
+                }
+            },
+        );
 
-        let display_format_select = cx.new(|cx| {
-            SelectState::new(
-                vec![
-                    "Decimal".to_string(),
-                    "Hexadecimal".to_string(),
-                    "Binary".to_string(),
-                ],
-                Some(IndexPath::new(0)),
-                window,
-                cx,
-            )
-        });
+        let display_format_select =
+            cx.new(|cx| enum_select_state(preferences.read(cx).display_format, window, cx));
+        let display_format_select_sub = cx.subscribe_in(
+            &display_format_select,
+            window,
+            |this, _select, event, _window, cx| {
+                if let SelectEvent::Confirm(Some(value)) = event {
+                    this.preferences.update(cx, |state, cx| {
+                        state.display_format = *value;
+                        cx.notify();
+                    });
+                }
+            },
+        );
 
         let extract_location_input = cx.new(|cx| InputState::new(window, cx));
         let arc_startup_input = cx.new(|cx| InputState::new(window, cx));
@@ -1098,6 +1144,7 @@ impl PreferencesWindow {
             display_format_select,
             extract_location_input,
             arc_startup_input,
+            _subscriptions: vec![application_theme_select_sub, display_format_select_sub],
         }
     }
 }
@@ -1255,6 +1302,39 @@ fn initialize_themes(cx: &mut App) {
         // TODO: set this on the div instead to support titlebar
         current.font_size = px(14.0);
     });
+}
+
+#[derive(Clone)]
+struct EnumSelectItem<T>(T);
+
+impl<T> SelectItem for EnumSelectItem<T>
+where
+    T: PartialEq + Clone + std::fmt::Display,
+{
+    type Value = T;
+
+    fn title(&self) -> SharedString {
+        self.0.to_string().into()
+    }
+
+    fn value(&self) -> &Self::Value {
+        &self.0
+    }
+}
+
+fn enum_select_state<T>(
+    initial_value: T,
+    window: &mut Window,
+    cx: &mut Context<'_, SelectState<Vec<EnumSelectItem<T>>>>,
+) -> SelectState<Vec<EnumSelectItem<T>>>
+where
+    T: PartialEq + Clone + IntoEnumIterator + std::fmt::Display,
+{
+    let variants = T::iter().map(EnumSelectItem).collect();
+    let index = T::iter()
+        .position(|f| f == initial_value)
+        .unwrap_or_default();
+    SelectState::new(variants, Some(IndexPath::new(index)), window, cx)
 }
 
 fn main() {

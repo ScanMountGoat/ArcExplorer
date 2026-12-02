@@ -1,5 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smash_arc::Region;
+use strum::{Display, EnumIter};
 
 // Match the original C# JSON format for compatibility.
 #[derive(Debug, Serialize, Deserialize)]
@@ -38,13 +39,13 @@ impl Default for ApplicationPreferences {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize, Display, EnumIter)]
 pub enum VisualTheme {
     Light,
     Dark,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize, Display, EnumIter)]
 pub enum IntegerDisplayFormat {
     Decimal,
     Hexadecimal,

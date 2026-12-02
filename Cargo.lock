@@ -296,6 +296,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smash-arc",
+ "strum",
 ]
 
 [[package]]
