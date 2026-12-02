@@ -855,8 +855,9 @@ impl Render for FileDetailsPanel {
 
         if let Some(file) = self.file.read(cx) {
             v_flex()
+                .text_size(px(14.0))
                 .size_full()
-                .gap_5()
+                .gap(px(10.0))
                 .p_5()
                 .child(
                     h_flex()
@@ -936,14 +937,41 @@ fn styled_input<T>(
         .child(Input::new(input).appearance(false))
 }
 
+fn search_input<T>(
+    id: &'static str,
+    input: &Entity<InputBaseState<InputMode>>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) -> impl IntoElement {
+    let is_focused = input.read(cx).focus_handle(cx).is_focused(window);
+    let border_color = if is_focused {
+        cx.theme().ring
+    } else {
+        cx.theme().input
+    };
+
+    div()
+        .id(id)
+        .border_1()
+        .size_full()
+        .border_color(border_color)
+        .hover(|style| style.border_color(cx.theme().ring))
+        .child(
+            Input::new(input)
+                .appearance(false)
+                .suffix(Icon::new(IconName::Search)),
+        )
+}
+
 // TODO: recreate arcexplorer theme, fonts, icons
 impl Render for Application {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // TODO: match size and layout from original ArcExplorer as closely as possible
         // TODO: Add additional window for settings
 
         v_flex()
             .size_full()
+            .text_size(px(14.0))
             .on_action(cx.listener(Self::on_action_open_arc))
             .on_action(cx.listener(Self::on_action_connect_to_arc))
             .on_action(cx.listener(Self::on_action_open_preferences))
@@ -966,13 +994,13 @@ impl Render for Application {
                         resizable_panel().child(
                             v_flex()
                                 .size_full()
-                                .gap_5()
+                                .gap(px(10.0))
                                 .p_5()
                                 .child(
                                     h_flex()
                                         .w_full()
                                         .justify_end()
-                                        .gap_5()
+                                        .gap(px(10.0))
                                         .child("ARC Region")
                                         .child(
                                             div().w_40().child(
@@ -980,23 +1008,24 @@ impl Render for Application {
                                                     .bg(cx.theme().background),
                                             ),
                                         )
-                                        .child(
-                                            div().w_40().child(
-                                                Input::new(&self.search_input)
-                                                    .bg(cx.theme().background)
-                                                    .suffix(Icon::new(IconName::Search)),
-                                            ),
-                                        ),
+                                        .child(div().w_40().child(search_input(
+                                            "search-input",
+                                            &self.search_input,
+                                            window,
+                                            cx,
+                                        ))),
                                 )
                                 .child(
                                     h_flex()
                                         .w_full()
-                                        .gap_5()
+                                        .gap(px(10.0))
                                         .child(self.path_bar.clone())
                                         .child(
+                                            // TODO: set border color on hover
                                             Button::new("Exit Folder")
                                                 .label("Exit Folder")
                                                 .secondary()
+                                                .border_1()
                                                 .on_click(cx.listener(|this, _, window, cx| {
                                                     this.exit_folder(window, cx);
                                                 })),
@@ -1031,32 +1060,36 @@ impl Render for Application {
                 StatusBar::new()
                     .text_base()
                     .text_color(cx.theme().foreground)
-                    .left(h_flex().gap_5().when(self.arc.read(cx).is_some(), |this| {
-                        this.child(format!(
-                            "Path: {:?}",
-                            self.arc
-                                .read(cx)
-                                .as_ref()
-                                .map(|arc| arc.file_path.clone())
-                                .unwrap_or_default()
-                        ))
-                        .child(format!(
-                            "Version: {:?}",
-                            self.arc
-                                .read(cx)
-                                .as_ref()
-                                .map(|arc| arc_version(&arc.arc))
-                                .unwrap_or_default()
-                        ))
-                        .child(format!(
-                            "File Count: {:?}",
-                            self.arc
-                                .read(cx)
-                                .as_ref()
-                                .map(|arc| arc_file_count(&arc.arc))
-                                .unwrap_or_default()
-                        ))
-                    })),
+                    .left(
+                        h_flex()
+                            .gap(px(10.0))
+                            .when(self.arc.read(cx).is_some(), |this| {
+                                this.child(format!(
+                                    "Path: {:?}",
+                                    self.arc
+                                        .read(cx)
+                                        .as_ref()
+                                        .map(|arc| arc.file_path.clone())
+                                        .unwrap_or_default()
+                                ))
+                                .child(format!(
+                                    "Version: {:?}",
+                                    self.arc
+                                        .read(cx)
+                                        .as_ref()
+                                        .map(|arc| arc_version(&arc.arc))
+                                        .unwrap_or_default()
+                                ))
+                                .child(format!(
+                                    "File Count: {:?}",
+                                    self.arc
+                                        .read(cx)
+                                        .as_ref()
+                                        .map(|arc| arc_file_count(&arc.arc))
+                                        .unwrap_or_default()
+                                ))
+                            }),
+                    ),
             )
     }
 }
@@ -1114,6 +1147,7 @@ impl PreferencesWindow {
                 if let SelectEvent::Confirm(Some(value)) = event {
                     this.preferences.update(cx, |state, cx| {
                         state.theme = *value;
+                        apply_theme(state.theme, cx);
                         cx.notify()
                     });
                 }
@@ -1151,7 +1185,7 @@ impl PreferencesWindow {
 
 impl Render for PreferencesWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // TODO: align button sizes
+        // TODO: border on hover for selects
         h_form()
             .p_5()
             .label_width(px(200.0))
@@ -1168,25 +1202,37 @@ impl Render for PreferencesWindow {
             .child(
                 field().label("Extract Location").child(
                     h_flex()
+                        .gap(px(10.0))
                         .child(styled_input(
                             "extract-location",
                             &self.extract_location_input,
                             window,
                             cx,
                         ))
-                        .child(Button::new("open-folder").label("Open Folder").secondary()),
+                        .child(
+                            Button::new("open-folder")
+                                .label("Open Folder")
+                                .secondary()
+                                .w(px(100.0)),
+                        ),
                 ),
             )
             .child(
                 field().label("Open ARC on startup").child(
                     h_flex()
+                        .gap(px(10.0))
                         .child(styled_input(
                             "arc-startup",
                             &self.arc_startup_input,
                             window,
                             cx,
                         ))
-                        .child(Button::new("open-file").label("Open File").secondary()),
+                        .child(
+                            Button::new("open-file")
+                                .label("Open File")
+                                .secondary()
+                                .w(px(100.0)),
+                        ),
                 ),
             )
             // TODO: left align these fields?
@@ -1240,10 +1286,11 @@ impl ConnectToArcWindow {
 impl Render for ConnectToArcWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .text_size(px(14.0))
             .grid()
             .grid_cols(2)
             .p_5()
-            .gap_5()
+            .gap(px(10.0))
             .child("IP Address")
             // TODO: better input for IP address?
             // TODO: tooltip
@@ -1281,27 +1328,33 @@ impl Render for ConnectToArcWindow {
 
 // TODO: hash update window using connect to arc as a reference.
 
-fn initialize_themes(cx: &mut App) {
+fn initialize_themes(theme: VisualTheme, cx: &mut App) {
     // TODO: match theme to existing application
     // TODO: create custom functions for some controls to handle setting borders on hover
     // TODO: transparency for datatable cells?
 
-    ThemeRegistry::global_mut(cx)
-        .load_themes_from_str(include_str!("themes.json"))
-        .unwrap();
+    ThemeRegistry::watch_dir(std::path::PathBuf::from("./src"), cx, move |cx| {
+        apply_theme(theme, cx);
+    })
+    .unwrap();
+    // ThemeRegistry::global_mut(cx)
+    //     .load_themes_from_str(include_str!("themes.json"))
+    //     .unwrap();
+    // apply_theme(theme, cx);
+}
 
-    let theme = ThemeRegistry::global(cx)
-        .themes()
-        .get(&SharedString::from("Arc Explorer Dark"))
-        .cloned()
-        .unwrap();
-    Theme::update(cx, |current| {
-        current.apply_config(&theme);
-        // The original Avalonia theme has no rounding.
-        current.radius = px(0.0);
-        // TODO: set this on the div instead to support titlebar
-        current.font_size = px(14.0);
-    });
+fn apply_theme(theme: VisualTheme, cx: &mut App) {
+    let name = match theme {
+        VisualTheme::Light => "Arc Explorer Light",
+        VisualTheme::Dark => "Arc Explorer Dark",
+    };
+    if let Some(theme) = ThemeRegistry::global(cx).themes().get(name).cloned() {
+        Theme::update(cx, |current| {
+            current.apply_config(&theme);
+            // The original Avalonia theme has no rounding.
+            current.radius = px(0.0);
+        });
+    }
 }
 
 #[derive(Clone)]
@@ -1346,8 +1399,6 @@ fn main() {
             cx.quit();
         });
 
-        initialize_themes(cx);
-
         let start = std::time::Instant::now();
         // TODO: log errors
         let preferences: ApplicationPreferences =
@@ -1356,6 +1407,8 @@ fn main() {
                 .and_then(|json| serde_json::from_str(&json).ok())
                 .unwrap_or_default();
         println!("Load preferences: {:?}", start.elapsed());
+
+        initialize_themes(preferences.theme, cx);
 
         let options = WindowOptions {
             window_bounds: if preferences.start_maximized {
