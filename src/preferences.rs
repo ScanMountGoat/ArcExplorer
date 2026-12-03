@@ -1,3 +1,4 @@
+use gpui_kit::Global;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smash_arc::Region;
 use strum::{Display, EnumIter};
@@ -21,6 +22,8 @@ pub struct ApplicationPreferences {
     pub last_hashes_update_check_time: String, // TODO: how to parse this?
     pub arc_ip_address: Option<String>,
 }
+
+impl Global for ApplicationPreferences {}
 
 impl Default for ApplicationPreferences {
     fn default() -> Self {

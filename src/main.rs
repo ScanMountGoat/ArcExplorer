@@ -1,6 +1,6 @@
 use gpui_kit::{
-    AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, application,
-    init, open_window,
+    AppContext, Bounds, Global, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
+    application, init, open_window,
 };
 
 use crate::{
@@ -50,8 +50,10 @@ fn main() {
             ..Default::default()
         };
 
+        cx.set_global(preferences);
+
         let (main_window, _) = open_window(options, cx, |window, cx| {
-            cx.new(|cx| Application::new(window, cx, preferences))
+            cx.new(|cx| Application::new(window, cx))
         })
         .unwrap();
 

@@ -127,8 +127,6 @@ actions!(
 pub struct Application {
     arc: Entity<Option<ArcData>>,
 
-    preferences: Entity<ApplicationPreferences>,
-
     path_bar: Entity<PathBar>,
 
     details_panel: Entity<FileDetailsPanel>,
@@ -141,11 +139,7 @@ pub struct Application {
 }
 
 impl Application {
-    pub fn new(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        preferences: ApplicationPreferences,
-    ) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         // TODO: where should hashes be loaded?
         // TODO: load hashes from a separate thread?
         // TODO: download hashes or hash update
@@ -155,32 +149,34 @@ impl Application {
         Hash40::set_global_labels_file(data_local_dir.join("Hashes.txt")).unwrap();
         println!("Load hashes: {:?}", start.elapsed());
 
+        let region = cx.global::<ApplicationPreferences>().arc_region;
+        let arc_startup_location = cx
+            .global::<ApplicationPreferences>()
+            .arc_startup_location
+            .clone();
+
         // TODO: log errors.
         let start = std::time::Instant::now();
         let arc = cx.new(|_cx| {
-            preferences
-                .arc_startup_location
+            arc_startup_location
                 .as_ref()
-                .map(|path| ArcData::from_path(path, preferences.arc_region))
+                .map(|path| ArcData::from_path(path, region))
         });
         println!("Load ARC: {:?}", start.elapsed());
-
-        // TODO: make this global?
-        let preferences = cx.new(|_cx| preferences);
 
         initialize_keybindings(cx);
 
         let files = arc
             .read(cx)
             .as_ref()
-            .and_then(|arc| load_files(&arc.arc, ROOT_PATH, true, preferences.read(cx).arc_region))
+            .and_then(|arc| load_files(&arc.arc, ROOT_PATH, true, region))
             .unwrap_or_default();
 
-        let delegate = ArcFilesTableDelegate::new(files, preferences.clone());
+        let delegate = ArcFilesTableDelegate::new(files);
         let table = cx.new(|cx| {
             // Update the table when any preferences change like display format.
             // TODO: store this subscription?
-            cx.observe(&preferences, |_, _, cx| {
+            cx.observe_global::<ApplicationPreferences>(|_, cx| {
                 cx.notify();
             })
             .detach();
@@ -214,12 +210,14 @@ impl Application {
                 TableEvent::SelectRow(index) => {
                     let delegate = table.read(cx).delegate();
                     if let Some(file) = delegate.files.get(*index).cloned() {
+                        let region = cx.global::<ApplicationPreferences>().arc_region;
+
                         // TODO: Just load this when loading the file itself?
                         let shared_files = this
                             .arc
                             .read(cx)
                             .as_ref()
-                            .map(|arc| file.shared_files(arc, this.preferences.read(cx).arc_region))
+                            .map(|arc| file.shared_files(arc, region))
                             .unwrap_or_default();
 
                         this.details_panel.update(cx, |this, cx| {
@@ -267,22 +265,19 @@ impl Application {
                 ArcRegion(smash_arc::Region::ChinaChinese),
                 ArcRegion(smash_arc::Region::TaiwanChinese),
             ];
-            let selected = preferences.read(cx).arc_region;
+            let selected = region;
             let selected_index = regions.iter().position(|r| r.0 == selected).unwrap_or(1);
             SelectState::new(regions, Some(IndexPath::new(selected_index)), window, cx)
         });
-        let region_select_sub = cx.subscribe_in(
-            &region_select,
-            window,
-            |this, _select, event, _window, cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    this.preferences
-                        .update(cx, |state, _cx| state.arc_region = *value);
-                }
-            },
-        );
+        let region_select_sub = cx.subscribe(&region_select, |_this, _select, event, cx| {
+            if let SelectEvent::Confirm(Some(value)) = event {
+                cx.update_global(|state: &mut ApplicationPreferences, _cx| {
+                    state.arc_region = *value;
+                });
+            }
+        });
 
-        let details_panel = cx.new(|cx| FileDetailsPanel::new(window, cx, preferences.clone()));
+        let details_panel = cx.new(|cx| FileDetailsPanel::new(window, cx));
 
         let path_bar = cx.new(|cx| PathBar::new(ROOT_PATH.into(), window, cx));
 
@@ -296,6 +291,8 @@ impl Application {
                 // TODO: is loading no files on invalid paths the most reasonable behavior?
                 // TODO: remove leading slash?
                 // TODO: visual error indication if no entry for path?
+                let preferences = cx.global::<ApplicationPreferences>();
+
                 let cleaned_path = new_path.replace("\\", "/").replace("//", "/");
                 let new_files = this
                     .arc
@@ -305,8 +302,8 @@ impl Application {
                         load_files(
                             &arc.arc,
                             cleaned_path.as_str(),
-                            this.preferences.read(cx).merge_trailing_slash,
-                            this.preferences.read(cx).arc_region,
+                            preferences.merge_trailing_slash,
+                            preferences.arc_region,
                         )
                     })
                     .unwrap_or_default();
@@ -333,7 +330,6 @@ impl Application {
 
         Self {
             arc,
-            preferences,
             path_bar,
             details_panel,
             table,
@@ -356,14 +352,11 @@ impl Application {
 
     fn search_files(&mut self, search_term: &str, cx: &mut Context<Application>) {
         // TODO: does this need to be debounced and/or made async?
+
         if let Some(arc) = self.arc.read(cx).as_ref() {
             let start = std::time::Instant::now();
-            let new_files = search_arc(
-                &arc.arc,
-                &arc.search_cache,
-                search_term,
-                self.preferences.read(cx).arc_region,
-            );
+            let region = cx.global::<ApplicationPreferences>().arc_region;
+            let new_files = search_arc(&arc.arc, &arc.search_cache, search_term, region);
             println!("Search: {:?}", start.elapsed());
 
             self.table.update(cx, |state, cx| {
@@ -404,7 +397,8 @@ impl Application {
                 // Update view state back on the UI context and notify for re-render
                 this.update_in(cx, |view, window, cx| {
                     // TODO: report errors.
-                    let new_arc = ArcData::from_path(path, view.preferences.read(cx).arc_region);
+                    let region = cx.global::<ApplicationPreferences>().arc_region;
+                    let new_arc = ArcData::from_path(path, region);
 
                     view.arc.write(cx, Some(new_arc));
                     view.change_folder(cx, window, ROOT_PATH.to_string());
@@ -444,10 +438,8 @@ impl Application {
             |this, _, event: &ConnectToArcInfo, window, cx| {
                 // Update view state back on the UI context and notify for re-render
                 // TODO: report errors.
-                let new_arc = ArcData::from_ip_address(
-                    event.ip_address.as_str(),
-                    this.preferences.read(cx).arc_region,
-                );
+                let region = cx.global::<ApplicationPreferences>().arc_region;
+                let new_arc = ArcData::from_ip_address(event.ip_address.as_str(), region);
 
                 this.arc.write(cx, Some(new_arc));
                 this.change_folder(cx, window, ROOT_PATH.to_string());
@@ -474,7 +466,7 @@ impl Application {
         };
         // TODO: save preferences on close
         open_window(options, cx, |window, cx| {
-            cx.new(|cx| PreferencesWindow::new(window, cx, self.preferences.clone()))
+            cx.new(|cx| PreferencesWindow::new(window, cx))
         })
         .unwrap();
     }
@@ -632,15 +624,10 @@ impl ListDelegate for SharedFilesListDelegate {
 struct FileDetailsPanel {
     file: Entity<Option<FileNodeInfo>>,
     shared_file_list: Entity<ListState<SharedFilesListDelegate>>,
-    preferences: Entity<ApplicationPreferences>,
 }
 
 impl FileDetailsPanel {
-    fn new(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        preferences: Entity<ApplicationPreferences>,
-    ) -> Self {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let file = cx.new(|_cx| None);
 
         let shared_file_list =
@@ -649,7 +636,6 @@ impl FileDetailsPanel {
         Self {
             file,
             shared_file_list,
-            preferences,
         }
     }
 }
@@ -661,7 +647,7 @@ impl Render for FileDetailsPanel {
         // TODO: avoid string cloning?
         // TODO: use the appropriate icon or thumbnail based on file type
         // TODO: This doesn't update when first entering a folder?
-        let display_format = self.preferences.read(cx).display_format;
+        let display_format = cx.global::<ApplicationPreferences>().display_format;
 
         if let Some(file) = self.file.read(cx) {
             v_flex()
@@ -914,7 +900,6 @@ impl Render for Application {
 // TODO: move to module
 // TODO: create actions for opening folder and file
 struct PreferencesWindow {
-    preferences: Entity<ApplicationPreferences>,
     application_theme_select: Entity<SelectState<Vec<EnumSelectItem<VisualTheme>>>>,
     display_format_select: Entity<SelectState<Vec<EnumSelectItem<IntegerDisplayFormat>>>>,
     extract_location_input: Entity<InputBaseState<InputMode>>,
@@ -923,48 +908,37 @@ struct PreferencesWindow {
 }
 
 impl PreferencesWindow {
-    fn new(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        preferences: Entity<ApplicationPreferences>,
-    ) -> Self {
-        // TODO: initialize these values from preferences.
-        let application_theme_select =
-            cx.new(|cx| enum_select_state(preferences.read(cx).theme, window, cx));
-        let application_theme_select_sub = cx.subscribe_in(
-            &application_theme_select,
-            window,
-            |this, _select, event, _window, cx| {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let theme = cx.global::<ApplicationPreferences>().theme;
+
+        let application_theme_select = cx.new(|cx| enum_select_state(theme, window, cx));
+        let application_theme_select_sub =
+            cx.subscribe(&application_theme_select, |_this, _select, event, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.preferences.update(cx, |state, cx| {
+                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
                         state.theme = *value;
                         apply_theme(state.theme, cx);
                         cx.notify()
                     });
                 }
-            },
-        );
+            });
 
-        let display_format_select =
-            cx.new(|cx| enum_select_state(preferences.read(cx).display_format, window, cx));
-        let display_format_select_sub = cx.subscribe_in(
-            &display_format_select,
-            window,
-            |this, _select, event, _window, cx| {
+        let display_format = cx.global::<ApplicationPreferences>().display_format;
+        let display_format_select = cx.new(|cx| enum_select_state(display_format, window, cx));
+        let display_format_select_sub =
+            cx.subscribe(&display_format_select, |_this, _select, event, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
-                    this.preferences.update(cx, |state, cx| {
+                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
                         state.display_format = *value;
                         cx.notify();
                     });
                 }
-            },
-        );
+            });
 
         let extract_location_input = cx.new(|cx| InputState::new(window, cx));
         let arc_startup_input = cx.new(|cx| InputState::new(window, cx));
 
         Self {
-            preferences: preferences.clone(),
             application_theme_select,
             display_format_select,
             extract_location_input,
@@ -976,6 +950,9 @@ impl PreferencesWindow {
 
 impl Render for PreferencesWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let start_maximized = cx.global::<ApplicationPreferences>().start_maximized;
+        let merge_trailing_slash = cx.global::<ApplicationPreferences>().merge_trailing_slash;
+
         // TODO: border on hover for selects
         h_form()
             .p_5()
@@ -1032,22 +1009,24 @@ impl Render for PreferencesWindow {
                 field().child(
                     Checkbox::new("start-maximized")
                         .label("Start application maximized")
-                        .checked(self.preferences.read(cx).start_maximized)
-                        .on_change(cx.listener(|this, checked, _, cx| {
-                            this.preferences
-                                .update(cx, |state, _| state.start_maximized = *checked);
-                        })),
+                        .checked(start_maximized)
+                        .on_change(|checked, _, cx| {
+                            cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                                state.start_maximized = *checked;
+                            });
+                        }),
                 ),
             )
             .child(
                 field().child(
                     Checkbox::new("merge-directories")
                         .label("Merge directories differing by a trailing slash")
-                        .checked(self.preferences.read(cx).merge_trailing_slash)
-                        .on_change(cx.listener(|this, checked, _, cx| {
-                            this.preferences
-                                .update(cx, |state, _| state.merge_trailing_slash = *checked);
-                        })),
+                        .checked(merge_trailing_slash)
+                        .on_change(|checked, _, cx| {
+                            cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                                state.merge_trailing_slash = *checked
+                            });
+                        }),
                 ),
             )
     }

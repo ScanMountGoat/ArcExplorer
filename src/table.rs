@@ -21,12 +21,11 @@ use crate::{
 pub struct ArcFilesTableDelegate {
     pub files: Vec<FileNodeInfo>,
     pub columns: Vec<Column>,
-    pub preferences: Entity<ApplicationPreferences>,
     pub column_to_sort: Option<(usize, ColumnSort)>,
 }
 
 impl ArcFilesTableDelegate {
-    pub fn new(files: Vec<FileNodeInfo>, preferences: Entity<ApplicationPreferences>) -> Self {
+    pub fn new(files: Vec<FileNodeInfo>) -> Self {
         Self {
             files,
             columns: vec![
@@ -41,7 +40,6 @@ impl ArcFilesTableDelegate {
                     .width(px(200.0))
                     .sortable(),
             ],
-            preferences,
             column_to_sort: None,
         }
     }
@@ -145,7 +143,7 @@ impl TableDelegate for ArcFilesTableDelegate {
         let row = &self.files[row_ix];
         let col = &self.columns[col_ix];
 
-        let display_format = self.preferences.read(cx).display_format;
+        let display_format = cx.global::<ApplicationPreferences>().display_format;
 
         // TODO: manually set background colors without opacity
         match col.key.as_ref() {
