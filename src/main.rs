@@ -157,8 +157,14 @@ impl ArcFilesTableDelegate {
                         .files
                         .sort_by_key(|a| std::cmp::Reverse(a.decompressed_size())),
                 },
-                _ => (),
+                _ => {
+                    // Use alphabetical order by default for a consistent ordering.
+                    self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                }
             }
+        } else {
+            // Use alphabetical order by default for a consistent ordering.
+            self.files.sort_by(|a, b| a.name().cmp(b.name()));
         }
     }
 }
@@ -482,14 +488,13 @@ impl Application {
         let path_bar_sub = cx.subscribe(&path_bar, |this, _emitter, event: &PathBarEvent, cx| {
             // Load new files if the path bar path changes.
             this.table.update(cx, |state, cx| {
-                let PathBarEvent::Changed(current_path) = event;
+                let PathBarEvent::Changed { old_path, new_path } = event;
 
                 // TODO: normalize paths (add to arc module with tests)
                 // TODO: is loading no files on invalid paths the most reasonable behavior?
                 // TODO: remove leading slash?
                 // TODO: visual error indication if no entry for path?
-                let cleaned_path = current_path.replace("\\", "/").replace("//", "/");
-
+                let cleaned_path = new_path.replace("\\", "/").replace("//", "/");
                 let new_files = this
                     .arc
                     .read(cx)
@@ -507,8 +512,19 @@ impl Application {
                 state.delegate_mut().files = new_files;
                 state.delegate_mut().apply_sort();
 
-                // Always select the first row since the previous folder selection may not be valid.
-                state.set_selected_row(0, cx);
+                if old_path != new_path {
+                    // Default to the first row since the previous folder selection may not be valid.
+                    let mut row_to_select = 0;
+                    for (i, row) in state.delegate().files.iter().enumerate() {
+                        if row.path() == old_path.as_str() {
+                            // Select the previous folder in the current one for easier navigation.
+                            row_to_select = i;
+                            break;
+                        }
+                    }
+                    state.set_selected_row(row_to_select, cx);
+                    state.scroll_to_row(row_to_select, cx);
+                }
                 cx.notify();
             });
         });
@@ -569,17 +585,6 @@ impl Application {
         } else {
             self.change_folder(cx, window, arc::ROOT_PATH.to_string());
         }
-
-        // Select the current file in the parent for easier navigation.
-        self.table.update(cx, |state, cx| {
-            for (i, row) in state.delegate().files.iter().enumerate() {
-                if row.path() == current_path {
-                    state.set_selected_row(i, cx);
-                    cx.notify();
-                    break;
-                }
-            }
-        });
     }
 
     fn on_action_open_arc(&mut self, _: &OpenArc, window: &mut Window, cx: &mut Context<Self>) {
@@ -1118,6 +1123,8 @@ fn update_table_column_sizes(
         if let Some(last_col) = state.delegate_mut().columns.first_mut() {
             last_col.width = remaining;
             state.refresh(cx);
+            // The data needs to be sorted again after refreshing columns.
+            state.delegate_mut().apply_sort();
         }
     });
 }

@@ -22,7 +22,10 @@ pub struct PathBar {
 
 // Use an event since cx.notify() is also used for visual state changes.
 pub enum PathBarEvent {
-    Changed(SharedString),
+    Changed {
+        old_path: SharedString,
+        new_path: SharedString,
+    },
 }
 
 impl EventEmitter<PathBarEvent> for PathBar {}
@@ -65,8 +68,12 @@ impl PathBar {
 
     pub fn set_path(&mut self, path: SharedString, cx: &mut Context<Self>) {
         if path != self.current_path {
+            let old_path = self.current_path.clone();
             self.current_path = path;
-            cx.emit(PathBarEvent::Changed(self.current_path.clone()));
+            cx.emit(PathBarEvent::Changed {
+                old_path,
+                new_path: self.current_path.clone(),
+            });
         }
     }
 
