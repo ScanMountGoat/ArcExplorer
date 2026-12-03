@@ -33,7 +33,7 @@ use strum::IntoEnumIterator;
 
 use crate::{
     arc::{ArcData, FileNodeInfo, arc_file_count, arc_version, load_files, search_arc},
-    path_bar::PathBar,
+    path_bar::{PathBar, PathBarEvent},
     preferences::{ApplicationPreferences, IntegerDisplayFormat, VisualTheme},
 };
 
@@ -82,6 +82,7 @@ struct ArcFilesTableDelegate {
     files: Vec<FileNodeInfo>,
     columns: Vec<Column>,
     preferences: Entity<ApplicationPreferences>,
+    column_to_sort: Option<(usize, ColumnSort)>,
 }
 
 impl ArcFilesTableDelegate {
@@ -89,7 +90,7 @@ impl ArcFilesTableDelegate {
         Self {
             files,
             columns: vec![
-                Column::new("name", "Name").sortable().ascending(),
+                Column::new("name", "Name").sortable(),
                 Column::new("description", "Description")
                     .width(px(200.0))
                     .sortable(),
@@ -101,6 +102,63 @@ impl ArcFilesTableDelegate {
                     .sortable(),
             ],
             preferences,
+            column_to_sort: None,
+        }
+    }
+
+    fn apply_sort(&mut self) {
+        if let Some((column_index, sort)) = self.column_to_sort {
+            match self.columns[column_index].key.as_ref() {
+                "name" => match sort {
+                    // Use alphabetical order by default for a consistent ordering.
+                    ColumnSort::Default => {
+                        self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                    }
+                    ColumnSort::Ascending => {
+                        self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                    }
+                    ColumnSort::Descending => {
+                        self.files.sort_by(|a, b| b.name().cmp(a.name()));
+                    }
+                },
+                "description" => match sort {
+                    ColumnSort::Default => {
+                        self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                    }
+                    ColumnSort::Ascending => {
+                        self.files
+                            .sort_by(|a, b| a.description().cmp(b.description()));
+                    }
+                    ColumnSort::Descending => {
+                        self.files
+                            .sort_by(|a, b| b.description().cmp(a.description()));
+                    }
+                },
+                "compressed_size" => match sort {
+                    ColumnSort::Default => {
+                        self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                    }
+                    ColumnSort::Ascending => {
+                        self.files.sort_by_key(|a| a.compressed_size());
+                    }
+                    ColumnSort::Descending => {
+                        self.files
+                            .sort_by_key(|a| std::cmp::Reverse(a.compressed_size()));
+                    }
+                },
+                "decompressed_size" => match sort {
+                    ColumnSort::Default => {
+                        self.files.sort_by(|a, b| a.name().cmp(b.name()));
+                    }
+                    ColumnSort::Ascending => {
+                        self.files.sort_by_key(|a| a.decompressed_size());
+                    }
+                    ColumnSort::Descending => self
+                        .files
+                        .sort_by_key(|a| std::cmp::Reverse(a.decompressed_size())),
+                },
+                _ => (),
+            }
         }
     }
 }
@@ -115,7 +173,20 @@ impl TableDelegate for ArcFilesTableDelegate {
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
-        self.columns[col_ix].clone()
+        let mut col = self.columns[col_ix].clone();
+
+        // Preserve the sorting in case the columns are refreshed.
+        if let Some((col_sort_index, sort)) = self.column_to_sort
+            && col_sort_index == col_ix
+        {
+            col = match sort {
+                ColumnSort::Default => col,
+                ColumnSort::Ascending => col.ascending(),
+                ColumnSort::Descending => col.descending(),
+            };
+        }
+
+        col
     }
 
     fn render_td(
@@ -144,10 +215,12 @@ impl TableDelegate for ArcFilesTableDelegate {
                 })
                 .into_any_element(),
             "description" => row.description().to_string().into_any_element(),
-            // TODO: where to handle size formatting?
-            // TODO: port formatting from arcexplorer with tests
-            "compressed_size" => row.compressed_size(display_format).into_any_element(),
-            "decompressed_size" => row.decompressed_size(display_format).into_any_element(),
+            "compressed_size" => row
+                .format_compressed_size(display_format)
+                .into_any_element(),
+            "decompressed_size" => row
+                .format_decompressed_size(display_format)
+                .into_any_element(),
             _ => div().into_any_element(),
         }
     }
@@ -160,7 +233,6 @@ impl TableDelegate for ArcFilesTableDelegate {
         div()
     }
 
-    // TODO: test sorting for all sortable columns
     fn perform_sort(
         &mut self,
         col_ix: usize,
@@ -168,77 +240,12 @@ impl TableDelegate for ArcFilesTableDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        // TODO: sorting function
-        // TODO: avoid clone
-        // TODO: sort sizes by integer values and not string comparison.
-        // TODO store default order for disabled sorting?
-        match self.columns[col_ix].key.as_ref() {
-            "name" => match sort {
-                // TODO: should the default order by alphabetical to match ArcExplorer?
-                ColumnSort::Default => {
-                    // TODO: Restore default order to not break search
-                    self.files.sort_by_key(|f| f.name().to_string());
-                }
-                ColumnSort::Ascending => {
-                    self.files.sort_by_key(|f| f.name().to_string());
-                }
-                ColumnSort::Descending => {
-                    self.files.sort_by_key(|f| f.name().to_string());
-                    self.files.reverse();
-                }
-            },
-            "description" => match sort {
-                ColumnSort::Default => (),
-                ColumnSort::Ascending => {
-                    self.files.sort_by_key(|f| f.description().to_string());
-                }
-                ColumnSort::Descending => {
-                    self.files.sort_by_key(|f| f.description().to_string());
-                    self.files.reverse();
-                }
-            },
-            "compressed_size" => match sort {
-                ColumnSort::Default => (),
-                ColumnSort::Ascending => {
-                    self.files.sort_by_key(|f| match f {
-                        FileNodeInfo::Folder { .. } => 0,
-                        FileNodeInfo::File {
-                            compressed_size, ..
-                        } => *compressed_size,
-                    });
-                }
-                ColumnSort::Descending => {
-                    self.files.sort_by_key(|f| match f {
-                        FileNodeInfo::Folder { .. } => 0,
-                        FileNodeInfo::File {
-                            compressed_size, ..
-                        } => *compressed_size,
-                    });
-                    self.files.reverse();
-                }
-            },
-            "decompressed_size" => match sort {
-                ColumnSort::Default => (),
-                ColumnSort::Ascending => {
-                    self.files.sort_by_key(|f| match f {
-                        FileNodeInfo::Folder { .. } => 0,
-                        FileNodeInfo::File {
-                            decompressed_size, ..
-                        } => *decompressed_size,
-                    });
-                }
-                ColumnSort::Descending => {
-                    self.files.sort_by_key(|f| match f {
-                        FileNodeInfo::Folder { .. } => 0,
-                        FileNodeInfo::File {
-                            decompressed_size, ..
-                        } => *decompressed_size,
-                    });
-                    self.files.reverse();
-                }
-            },
-            _ => (),
-        }
+        self.column_to_sort = match sort {
+            ColumnSort::Default => None,
+            ColumnSort::Ascending => Some((col_ix, sort)),
+            ColumnSort::Descending => Some((col_ix, sort)),
+        };
+        self.apply_sort();
         cx.notify();
     }
 
@@ -388,7 +395,7 @@ impl Application {
                         this.search_files(search_term.as_str(), cx);
                     } else {
                         // No search term should restore the files prior to searching.
-                        let folder_path = this.path_bar.read(cx).current_path.to_string();
+                        let folder_path = this.path_bar.read(cx).path().to_string();
                         this.change_folder(cx, window, folder_path.clone());
                     }
                 }
@@ -423,12 +430,12 @@ impl Application {
                     // Load the files from the selected folder.
                     // TODO: make this async?
                     let delegate = table.read(cx).delegate();
-                    if let Some(file) = delegate.files.get(*index) {
-                        // Check the type to avoid trying to enter files.
-                        if let FileNodeInfo::Folder { path, .. } = file {
-                            let clicked_path = path.to_string();
-                            this.change_folder(cx, window, clicked_path);
-                        }
+                    // Check the type to avoid trying to enter files.
+                    if let Some(file) = delegate.files.get(*index)
+                        && let FileNodeInfo::Folder { path, .. } = file
+                    {
+                        let clicked_path = path.to_string();
+                        this.change_folder(cx, window, clicked_path);
                     }
                 }
                 _ => (),
@@ -471,9 +478,39 @@ impl Application {
 
         let path_bar = cx.new(|cx| PathBar::new(arc::ROOT_PATH.into(), window, cx));
 
-        let path_bar_sub = cx.observe_in(&path_bar, window, |this, target, window, cx| {
-            let value = target.read(cx).current_path.to_string();
-            this.change_folder(cx, window, value);
+        // Subscribe to a custom event since cx.notify() is also used for visual changes.
+        let path_bar_sub = cx.subscribe(&path_bar, |this, _emitter, event: &PathBarEvent, cx| {
+            // Load new files if the path bar path changes.
+            this.table.update(cx, |state, cx| {
+                let PathBarEvent::Changed(current_path) = event;
+
+                // TODO: normalize paths (add to arc module with tests)
+                // TODO: is loading no files on invalid paths the most reasonable behavior?
+                // TODO: remove leading slash?
+                // TODO: visual error indication if no entry for path?
+                let cleaned_path = current_path.replace("\\", "/").replace("//", "/");
+
+                let new_files = this
+                    .arc
+                    .read(cx)
+                    .as_ref()
+                    .and_then(|arc| {
+                        load_files(
+                            &arc.arc,
+                            cleaned_path.as_str(),
+                            this.preferences.read(cx).merge_trailing_slash,
+                            this.preferences.read(cx).arc_region,
+                        )
+                    })
+                    .unwrap_or_default();
+
+                state.delegate_mut().files = new_files;
+                state.delegate_mut().apply_sort();
+
+                // Always select the first row since the previous folder selection may not be valid.
+                state.set_selected_row(0, cx);
+                cx.notify();
+            });
         });
 
         Self {
@@ -494,42 +531,9 @@ impl Application {
         _window: &mut Window,
         folder_path: String,
     ) {
-        // TODO: normalize paths (add to arc module with tests)
-        // TODO: is loading no files on invalid paths the most reasonable behavior?
-        // TODO: remove leading slash?
-        // TODO: visual error indication if no entry for path?
-        let cleaned_path = folder_path.replace("\\", "/").replace("//", "/");
-
-        let new_files = self
-            .arc
-            .read(cx)
-            .as_ref()
-            .and_then(|arc| {
-                load_files(
-                    &arc.arc,
-                    cleaned_path.as_str(),
-                    self.preferences.read(cx).merge_trailing_slash,
-                    self.preferences.read(cx).arc_region,
-                )
-            })
-            .unwrap_or_default();
-
         self.path_bar.update(cx, |state, cx| {
-            // Track changes to prevent infinite loops.
-            if state.current_path != folder_path {
-                state.current_path = folder_path.clone().into();
-                cx.notify();
-            }
+            state.set_path(folder_path.clone().into(), cx);
         });
-
-        self.table.update(cx, |state, cx| {
-            state.delegate_mut().files = new_files;
-            // Always select the first row since the previous folder selection may not be valid.
-            state.set_selected_row(0, cx);
-            cx.notify();
-        });
-
-        cx.notify();
     }
 
     fn search_files(&mut self, search_term: &str, cx: &mut Context<Application>) {
@@ -544,8 +548,10 @@ impl Application {
             );
             println!("Search: {:?}", start.elapsed());
 
-            self.table.update(cx, |state, _cx| {
+            self.table.update(cx, |state, cx| {
+                // TODO: how does this work with sorting?
                 state.delegate_mut().files = new_files;
+                cx.notify();
             });
 
             cx.notify();
@@ -554,7 +560,7 @@ impl Application {
 
     fn exit_folder(&mut self, window: &mut Window, cx: &mut Context<'_, Application>) {
         // Change to the parent folder.
-        let current_path = self.path_bar.read(cx).current_path.to_string();
+        let current_path = self.path_bar.read(cx).path().to_string();
         if let Some(parent) = std::path::Path::new(&current_path).parent()
             && !parent.is_empty()
         {
@@ -629,7 +635,6 @@ impl Application {
             &child_window,
             window,
             |this, _, event: &ConnectToArcInfo, window, cx| {
-                // TODO: make this async
                 // Update view state back on the UI context and notify for re-render
                 // TODO: report errors.
                 let new_arc = ArcData::from_ip_address(
@@ -651,7 +656,6 @@ impl Application {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // TODO: closing parent window should close this window too
         let bounds = Bounds::centered(None, size(px(700.0), px(500.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -704,9 +708,8 @@ impl Application {
         if let Some(index) = state.selected_row()
             && let Some(file) = state.delegate().files.get(index)
         {
-            // TODO: don't enter into file paths
             let _clicked_path = file.path().to_string();
-            // self.change_folder(cx, window, clicked_path);
+            // TODO: extract the file or folder
         }
     }
 
@@ -884,9 +887,9 @@ impl Render for FileDetailsPanel {
                         .child("Compressed")
                         .child(if *is_compressed { "True" } else { "False" })
                         .child("Compressed Size")
-                        .child(file.compressed_size(display_format))
+                        .child(file.format_compressed_size(display_format))
                         .child("Decompressed Size")
-                        .child(file.decompressed_size(display_format))
+                        .child(file.format_decompressed_size(display_format))
                         .when(*is_regional, |this| {
                             this.child(
                                 h_flex()
@@ -983,7 +986,7 @@ impl Render for Application {
             )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Forward),
-                cx.listener(|this, _, window, cx| {
+                cx.listener(|_this, _, _window, _cx| {
                     // TODO: store history for paths?
                 }),
             )
@@ -1035,7 +1038,10 @@ impl Render for Application {
                                     div()
                                         .size_full()
                                         .on_children_prepainted(cx.processor(
-                                            |this, child_bounds: Vec<Bounds<Pixels>>, _, cx| {
+                                            |this,
+                                             child_bounds: Vec<Bounds<Pixels>>,
+                                             _window,
+                                             cx| {
                                                 // Use a workaround to compute a responsive layout.
                                                 update_table_column_sizes(this, child_bounds, cx);
                                             },
@@ -1103,10 +1109,7 @@ fn update_table_column_sizes(
     let table_width = child_bounds[0].size.width;
     let delegate = this.table.read(cx).delegate();
 
-    let column_widths: Pixels = delegate.columns[1..delegate.columns.len()]
-        .iter()
-        .map(|col| col.width)
-        .sum();
+    let column_widths: Pixels = delegate.columns.iter().skip(1).map(|col| col.width).sum();
     let remaining = table_width - column_widths;
 
     // Datatable doesn't support responsive layouts like table.
@@ -1114,10 +1117,9 @@ fn update_table_column_sizes(
     this.table.update(cx, |state, cx| {
         if let Some(last_col) = state.delegate_mut().columns.first_mut() {
             last_col.width = remaining;
-            // TODO: this breaks column sorting
             state.refresh(cx);
         }
-    })
+    });
 }
 
 // TODO: move to module

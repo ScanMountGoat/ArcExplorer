@@ -100,7 +100,25 @@ impl FileNodeInfo {
         }
     }
 
-    pub fn compressed_size(&self, display_format: IntegerDisplayFormat) -> String {
+    pub fn compressed_size(&self) -> u64 {
+        match self {
+            FileNodeInfo::Folder { .. } => 0,
+            FileNodeInfo::File {
+                compressed_size, ..
+            } => *compressed_size,
+        }
+    }
+
+    pub fn decompressed_size(&self) -> u64 {
+        match self {
+            FileNodeInfo::Folder { .. } => 0,
+            FileNodeInfo::File {
+                decompressed_size, ..
+            } => *decompressed_size,
+        }
+    }
+
+    pub fn format_compressed_size(&self, display_format: IntegerDisplayFormat) -> String {
         match self {
             FileNodeInfo::Folder { .. } => String::new(),
             FileNodeInfo::File {
@@ -109,7 +127,7 @@ impl FileNodeInfo {
         }
     }
 
-    pub fn decompressed_size(&self, display_format: IntegerDisplayFormat) -> String {
+    pub fn format_decompressed_size(&self, display_format: IntegerDisplayFormat) -> String {
         match self {
             FileNodeInfo::Folder { .. } => String::new(),
             FileNodeInfo::File {
@@ -139,10 +157,15 @@ impl FileNodeInfo {
                 if let Some(file_data_index) = file_data_index(&arc.arc, *hash, region) {
                     // TODO: avoid clone
                     let hashes = arc.shared_file_cache[&file_data_index].clone();
-                    files_from_hashes(&arc.arc, hashes, region)
+                    let mut files: Vec<_> = files_from_hashes(&arc.arc, hashes, region)
                         .into_iter()
                         .map(|f| f.path().into())
-                        .collect()
+                        .collect();
+
+                    // Use alphabetical order for consistent ordering.
+                    files.sort();
+
+                    files
                 } else {
                     Vec::new()
                 }

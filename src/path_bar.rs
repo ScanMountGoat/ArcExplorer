@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Entity, FocusHandle, SharedString, Subscription, Window,
+    Entity, EventEmitter, FocusHandle, SharedString, Subscription, Window,
     assets::IconName,
     base::h_flex,
     component::{
@@ -13,12 +13,19 @@ use gpui_kit::{
 use itertools::Itertools;
 
 pub struct PathBar {
-    pub current_path: SharedString,
+    current_path: SharedString,
     is_editing: bool,
     input: Entity<InputState>,
     div_focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
+
+// Use an event since cx.notify() is also used for visual state changes.
+pub enum PathBarEvent {
+    Changed(SharedString),
+}
+
+impl EventEmitter<PathBarEvent> for PathBar {}
 
 impl PathBar {
     pub fn new(path: SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -29,7 +36,7 @@ impl PathBar {
             window,
             |this, state, event, _window, cx| match event {
                 InputEvent::PressEnter { .. } => {
-                    this.current_path = state.read(cx).value();
+                    this.set_path(state.read(cx).value(), cx);
                     this.is_editing = false;
                     cx.notify();
                 }
@@ -49,6 +56,17 @@ impl PathBar {
             input,
             div_focus_handle,
             _subscriptions: vec![sub],
+        }
+    }
+
+    pub fn path(&self) -> SharedString {
+        self.current_path.clone()
+    }
+
+    pub fn set_path(&mut self, path: SharedString, cx: &mut Context<Self>) {
+        if path != self.current_path {
+            self.current_path = path;
+            cx.emit(PathBarEvent::Changed(self.current_path.clone()));
         }
     }
 
@@ -87,17 +105,19 @@ impl Render for PathBar {
                             let path = std::path::Path::new(this.current_path.as_str());
                             let new_path: std::path::PathBuf =
                                 path.components().take(i + 1).collect();
-                            this.current_path = new_path.to_string_lossy().into();
+
+                            this.set_path(new_path.to_string_lossy().into(), cx);
                             cx.stop_propagation(); // don't enter edit mode
                             cx.notify();
                         })),
                 );
                 if !pos.is_last() {
                     children = children.child(
+                        // TODO: just make these non interactive icons?
                         Button::new(format!("{name}.right"))
                             .ghost()
                             .icon(IconName::ChevronRight)
-                            .on_click(cx.listener(|this, _, _window, cx| {
+                            .on_click(cx.listener(|_this, _, _window, cx| {
                                 // TODO: dropdown_menu with entries to navigate to child folders
                                 cx.stop_propagation(); // don't enter edit mode      
                                 cx.notify();
