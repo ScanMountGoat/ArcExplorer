@@ -464,8 +464,11 @@ impl Application {
             }),
             ..Default::default()
         };
-        // TODO: save preferences on close
         open_window(options, cx, |window, cx| {
+            window.on_window_should_close(cx, |_window, cx| {
+                save_preferences_json(cx);
+                true
+            });
             cx.new(|cx| PreferencesWindow::new(window, cx))
         })
         .unwrap();
@@ -532,6 +535,14 @@ impl Application {
                 self.change_folder(cx, window, ROOT_PATH.to_string());
             }
         }
+    }
+}
+
+pub fn save_preferences_json(cx: &mut App) {
+    let json = serde_json::to_string_pretty(cx.global::<ApplicationPreferences>()).unwrap();
+    let output_path = application_directory().join("ApplicationPreferences.json");
+    if let Err(e) = std::fs::write(output_path, json) {
+        // TODO: log error
     }
 }
 
@@ -898,7 +909,6 @@ impl Render for Application {
 }
 
 // TODO: move to module
-// TODO: create actions for opening folder and file
 struct PreferencesWindow {
     application_theme_select: Entity<SelectState<Vec<EnumSelectItem<VisualTheme>>>>,
     display_format_select: Entity<SelectState<Vec<EnumSelectItem<IntegerDisplayFormat>>>>,
@@ -935,15 +945,50 @@ impl PreferencesWindow {
                 }
             });
 
-        let extract_location_input = cx.new(|cx| InputState::new(window, cx));
-        let arc_startup_input = cx.new(|cx| InputState::new(window, cx));
+        let extract_location = cx
+            .global::<ApplicationPreferences>()
+            .extract_location
+            .clone();
+        let extract_location_input =
+            cx.new(|cx| InputState::new(window, cx).default_value(extract_location));
+        let extract_location_input_sub =
+            cx.subscribe(&extract_location_input, |_this, state, event, cx| {
+                if let InputEvent::Change = event {
+                    let value = state.read(cx).value().to_string();
+                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                        state.extract_location = value;
+                        cx.notify();
+                    });
+                }
+            });
+
+        let arc_startup = cx
+            .global::<ApplicationPreferences>()
+            .arc_startup_location
+            .clone()
+            .unwrap_or_default();
+        let arc_startup_input = cx.new(|cx| InputState::new(window, cx).default_value(arc_startup));
+        let arc_startup_input_sub = cx.subscribe(&arc_startup_input, |_this, state, event, cx| {
+            if let InputEvent::Change = event {
+                let value = state.read(cx).value().to_string();
+                cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                    state.arc_startup_location = if !value.is_empty() { Some(value) } else { None };
+                    cx.notify();
+                });
+            }
+        });
 
         Self {
             application_theme_select,
             display_format_select,
             extract_location_input,
             arc_startup_input,
-            _subscriptions: vec![application_theme_select_sub, display_format_select_sub],
+            _subscriptions: vec![
+                application_theme_select_sub,
+                display_format_select_sub,
+                extract_location_input_sub,
+                arc_startup_input_sub,
+            ],
         }
     }
 }
@@ -981,7 +1026,27 @@ impl Render for PreferencesWindow {
                             Button::new("open-folder")
                                 .label("Open Folder")
                                 .secondary()
-                                .w(px(100.0)),
+                                .w(px(100.0))
+                                .on_click(|_, _, cx| {
+                                    cx.spawn(async move |cx| {
+                                        // Await the native OS file picker without blocking the UI thread
+                                        let file_handle = AsyncFileDialog::new()
+                                            .set_title("Select Folder")
+                                            .pick_folder()
+                                            .await;
+
+                                        if let Some(handle) = file_handle {
+                                            let path = handle.path().to_string_lossy().to_string();
+                                            cx.update_global(
+                                                |state: &mut ApplicationPreferences, _cx| {
+                                                    state.extract_location = path;
+                                                    // TODO: update input when this changes?
+                                                },
+                                            );
+                                        }
+                                    })
+                                    .detach();
+                                }),
                         ),
                 ),
             )
@@ -999,7 +1064,28 @@ impl Render for PreferencesWindow {
                             Button::new("open-file")
                                 .label("Open File")
                                 .secondary()
-                                .w(px(100.0)),
+                                .w(px(100.0))
+                                .on_click(|_, _, cx| {
+                                    cx.spawn(async move |cx| {
+                                        // Await the native OS file picker without blocking the UI thread
+                                        let file_handle = AsyncFileDialog::new()
+                                            .set_title("Open")
+                                            .add_filter("ARC", &["arc"])
+                                            .pick_file()
+                                            .await;
+
+                                        if let Some(handle) = file_handle {
+                                            let path = handle.path().to_string_lossy().to_string();
+                                            cx.update_global(
+                                                |state: &mut ApplicationPreferences, _cx| {
+                                                    // TODO: update input when this changes?
+                                                    state.arc_startup_location = Some(path);
+                                                },
+                                            );
+                                        }
+                                    })
+                                    .detach();
+                                }),
                         ),
                 ),
             )
@@ -1011,7 +1097,7 @@ impl Render for PreferencesWindow {
                         .label("Start application maximized")
                         .checked(start_maximized)
                         .on_change(|checked, _, cx| {
-                            cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                            cx.update_global(|state: &mut ApplicationPreferences, _cx| {
                                 state.start_maximized = *checked;
                             });
                         }),
@@ -1023,7 +1109,7 @@ impl Render for PreferencesWindow {
                         .label("Merge directories differing by a trailing slash")
                         .checked(merge_trailing_slash)
                         .on_change(|checked, _, cx| {
-                            cx.update_global(|state: &mut ApplicationPreferences, cx| {
+                            cx.update_global(|state: &mut ApplicationPreferences, _cx| {
                                 state.merge_trailing_slash = *checked
                             });
                         }),

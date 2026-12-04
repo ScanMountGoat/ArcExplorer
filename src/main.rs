@@ -1,10 +1,10 @@
 use gpui_kit::{
-    AppContext, Bounds, Global, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
-    application, init, open_window,
+    AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, application,
+    init, open_window,
 };
 
 use crate::{
-    app::{AppAssets, Application, Quit, application_directory},
+    app::{AppAssets, Application, Quit, application_directory, save_preferences_json},
     preferences::ApplicationPreferences,
     theme::initialize_themes,
 };
@@ -23,6 +23,7 @@ fn main() {
 
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.on_action(|_: &Quit, cx| {
+            save_preferences_json(cx);
             cx.quit();
         });
 
@@ -61,7 +62,7 @@ fn main() {
 
         cx.on_window_closed(move |cx, closed_id| {
             if closed_id == main_window_id {
-                // TODO: save preferences on close
+                save_preferences_json(cx);
 
                 // Quit the application if the main window closes.
                 // This isn't standard for MacOS but matches the original ArcExplorer's behavior.
