@@ -3,7 +3,7 @@ use gpui_kit::{
     assets::IconName,
     base::h_flex,
     component::{
-        ActiveTheme,
+        ActiveTheme, Icon,
         button::{Button, ButtonVariants},
         input::{Input, InputEvent, InputState},
     },
@@ -11,6 +11,8 @@ use gpui_kit::{
     prelude::*,
 };
 use itertools::Itertools;
+
+use crate::arc::normalize_path;
 
 pub struct PathBar {
     current_path: SharedString,
@@ -39,7 +41,10 @@ impl PathBar {
             window,
             |this, state, event, _window, cx| match event {
                 InputEvent::PressEnter { .. } => {
-                    this.set_path(state.read(cx).value(), cx);
+                    let value = state.read(cx).value();
+                    let path = normalize_path(&value).into();
+                    this.set_path(path, cx);
+
                     this.is_editing = false;
                     cx.notify();
                 }
@@ -67,9 +72,10 @@ impl PathBar {
     }
 
     pub fn set_path(&mut self, path: SharedString, cx: &mut Context<Self>) {
-        if path != self.current_path {
+        let new_path = normalize_path(&path).into();
+        if new_path != self.current_path {
             let old_path = self.current_path.clone();
-            self.current_path = path;
+            self.current_path = new_path;
             cx.emit(PathBarEvent::Changed {
                 old_path,
                 new_path: self.current_path.clone(),
@@ -100,9 +106,23 @@ impl Render for PathBar {
             let segments = path.components().with_position();
 
             let mut children = h_flex();
+
+            // Manually add an option to return to root since normalizing strips the "/" prefix.
+            if !path.is_empty() {
+                children = children.child(Button::new("/").ghost().label("/").on_click(
+                    cx.listener(move |this, _, _window, cx| {
+                        this.set_path("".into(), cx);
+                        cx.stop_propagation(); // don't enter edit mode
+                        cx.notify();
+                    }),
+                ));
+                children = children.child(Icon::new(IconName::ChevronRight));
+            }
+
             for (i, (pos, s)) in segments.enumerate() {
-                // TODO: avoid clone?
-                let name = s.as_os_str().to_string_lossy().to_string();
+                // Use consistent seperators across platforms.
+                let name: SharedString = s.as_os_str().to_string_lossy().replace("\\", "/").into();
+
                 children = children.child(
                     Button::new(name.clone())
                         .ghost()
@@ -119,26 +139,15 @@ impl Render for PathBar {
                         })),
                 );
                 if !pos.is_last() {
-                    children = children.child(
-                        // TODO: just make these non interactive icons?
-                        Button::new(format!("{name}.right"))
-                            .ghost()
-                            .icon(IconName::ChevronRight)
-                            .on_click(cx.listener(|_this, _, _window, cx| {
-                                // TODO: dropdown_menu with entries to navigate to child folders
-                                cx.stop_propagation(); // don't enter edit mode      
-                                cx.notify();
-                            })),
-                    );
+                    children = children.child(Icon::new(IconName::ChevronRight));
                 }
             }
 
             // Create a border to show that the empty area is interactable.
-            // TODO: clicking buttons should not enter edit mode.
             div()
                 .id("path-breadcrumb-bar")
                 .track_focus(&self.div_focus_handle)
-                .w_full()
+                .size_full()
                 .border_1()
                 .border_color(cx.theme().input)
                 .focus(|style| style.border_color(cx.theme().ring))

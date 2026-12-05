@@ -32,7 +32,10 @@ use smash_arc::Hash40;
 use strum::IntoEnumIterator;
 
 use crate::{
-    arc::{ArcData, FileNodeInfo, ROOT_PATH, arc_file_count, arc_version, load_files, search_arc},
+    arc::{
+        ArcData, FileNodeInfo, ROOT_PATH, arc_file_count, arc_version, load_files, normalize_path,
+        search_arc,
+    },
     connect::{ConnectToArcInfo, ConnectToArcWindow},
     path_bar::{PathBar, PathBarEvent},
     preferences::{ApplicationPreferences, IntegerDisplayFormat, VisualTheme},
@@ -279,7 +282,7 @@ impl Application {
 
         let details_panel = cx.new(|cx| FileDetailsPanel::new(window, cx));
 
-        let path_bar = cx.new(|cx| PathBar::new(ROOT_PATH.into(), window, cx));
+        let path_bar = cx.new(|cx| PathBar::new("".into(), window, cx));
 
         // Subscribe to a custom event since cx.notify() is also used for visual changes.
         let path_bar_sub = cx.subscribe(&path_bar, |this, _emitter, event: &PathBarEvent, cx| {
@@ -293,7 +296,7 @@ impl Application {
                 // TODO: visual error indication if no entry for path?
                 let preferences = cx.global::<ApplicationPreferences>();
 
-                let cleaned_path = new_path.replace("\\", "/").replace("//", "/");
+                let cleaned_path = normalize_path(new_path);
                 let new_files = this
                     .arc
                     .read(cx)
@@ -440,6 +443,8 @@ impl Application {
                 // TODO: report errors.
                 let region = cx.global::<ApplicationPreferences>().arc_region;
                 let new_arc = ArcData::from_ip_address(event.ip_address.as_str(), region);
+
+                // TODO: save IP address to preferences if enabled
 
                 this.arc.write(cx, Some(new_arc));
                 this.change_folder(cx, window, ROOT_PATH.to_string());
@@ -656,8 +661,6 @@ impl Render for FileDetailsPanel {
         // TODO: how often should this be rerendering?
 
         // TODO: avoid string cloning?
-        // TODO: use the appropriate icon or thumbnail based on file type
-        // TODO: This doesn't update when first entering a folder?
         let display_format = cx.global::<ApplicationPreferences>().display_format;
 
         if let Some(file) = self.file.read(cx) {

@@ -1,6 +1,10 @@
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use gpui_kit::SharedString;
+use indexmap::IndexSet;
 use rayon::prelude::*;
 use smash_arc::{
     ArcFile, ArcLookup, FileDataIdx, FileNode, GLOBAL_LABELS, Hash40, Region, SearchCache,
@@ -211,28 +215,57 @@ fn generated_shared_file_cache(
 
 pub fn load_files(
     arc: &ArcFile,
-    hash: impl Into<Hash40>,
+    path: &str,
     merge_trailing_slash: bool,
     region: Region,
 ) -> Option<Vec<FileNodeInfo>> {
-    if merge_trailing_slash {
-        // TODO: load with and without trailing slash and merge?
-        // TODO: merge folders with names that differ by a trailing slash?
-    }
-    let dir = arc.get_dir_listing(hash)?;
+    // Empty paths should load the root directory instead of no files.
+    let path = if path.is_empty() { ROOT_PATH } else { path };
 
-    // TODO: merge by trailing slash if enabled in preferences
-    let files = load_file_nodes(arc, dir, region);
-    Some(files)
+    // Some nodes differ only by a trailing slash like enemy/common and enemy/common/
+    if merge_trailing_slash {
+        // Preserve order of the nodes in case viewing files without sorting is added later.
+        let mut combined_nodes: IndexSet<FileNode> = IndexSet::new();
+
+        // Assume separators have already been normalized to a single "/".
+        let path_without_slash = path.trim_end_matches("/");
+
+        if let Some(nodes) = arc.get_dir_listing(path_without_slash) {
+            combined_nodes.extend(nodes);
+        }
+
+        let path_with_slash = path_without_slash.to_string() + "/";
+        if let Some(nodes) = arc.get_dir_listing(path_with_slash.as_str()) {
+            combined_nodes.extend(nodes);
+        }
+
+        // Don't add two nodes with paths differing by a trailing slash.
+        let mut paths = IndexSet::new();
+        let mut files = Vec::new();
+        for node in combined_nodes {
+            let file = load_file_node(arc, node, region);
+            if paths.insert(file.path().trim_end_matches("/").to_string()) {
+                files.push(file);
+            }
+        }
+
+        Some(files)
+    } else {
+        let nodes = arc.get_dir_listing(path)?;
+        Some(
+            nodes
+                .into_iter()
+                .map(|f| load_file_node(arc, *f, region))
+                .collect(),
+        )
+    }
 }
 
-fn load_file_nodes(arc: &ArcFile, dir: &[FileNode], region: Region) -> Vec<FileNodeInfo> {
-    dir.iter()
-        .map(|f| match f {
-            FileNode::Dir(hash) => folder_info(*hash),
-            FileNode::File(hash) => file_info(arc, *hash, region),
-        })
-        .collect()
+fn load_file_node(arc: &ArcFile, f: FileNode, region: Region) -> FileNodeInfo {
+    match f {
+        FileNode::Dir(hash) => folder_info(hash),
+        FileNode::File(hash) => file_info(arc, hash, region),
+    }
 }
 
 fn file_info(arc: &ArcFile, hash: Hash40, region: Region) -> FileNodeInfo {
@@ -411,6 +444,17 @@ fn format_size_in_bytes(value: u64, display_format: IntegerDisplayFormat) -> Str
     }
 }
 
+pub fn normalize_path(new_path: &str) -> String {
+    // Remove any leading "/" since no full ARC paths have this.
+    // The root directory "/" is handled separately when loading files.
+    new_path
+        .replace("\\", "/")
+        .replace("//", "/")
+        .trim_start_matches("/")
+        .into()
+}
+
+// /fighter/mario\\model/body/c00\\
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,5 +505,15 @@ mod tests {
             "0b1000000000 bytes",
             format_size_in_bytes(512, IntegerDisplayFormat::Binary)
         );
+    }
+
+    #[test]
+    fn normalize_arc_paths() {
+        assert_eq!(
+            "fighter/mario/model/body/c00/",
+            normalize_path(r"/fighter\\mario\\model/body/c00\\")
+        );
+        assert_eq!("fighter/mario", normalize_path("fighter/mario"));
+        assert_eq!("", normalize_path("/"));
     }
 }

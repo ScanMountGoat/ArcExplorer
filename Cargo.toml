@@ -6,13 +6,16 @@ edition = "2024"
 [dependencies]
 directories = "6.0.0"
 gpui-kit = "0.12.0"
+indexmap = "2.14.2"
 itertools = "0.15.0"
 rayon = "1.12.0"
 rfd = "0.18.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-smash-arc = { git = "https://github.com/jam1garner/smash-arc", features = ["libzstd", "search"], rev = "23418af" }
+smash-arc = { git = "https://github.com/jam1garner/smash-arc", features = ["libzstd", "search"], rev = "e8195c5" }
 strum = { version = "0.28.0", features = ["derive"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
 
 # Make ARC loading faster in debug mode.
 [profile.dev]

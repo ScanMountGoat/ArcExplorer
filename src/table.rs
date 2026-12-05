@@ -149,7 +149,10 @@ impl TableDelegate for ArcFilesTableDelegate {
         match col.key.as_ref() {
             "name" => h_flex()
                 .gap(px(10.0))
-                .child(Icon::new(IconName::FolderClosed))
+                .child(Icon::new(match row {
+                    FileNodeInfo::Folder { .. } => IconName::FolderClosed,
+                    FileNodeInfo::File { .. } => IconName::File,
+                }))
                 .child(row.name().to_string())
                 .when(row.is_regional(), |this| {
                     this.child(Icon::new(IconName::Globe))
