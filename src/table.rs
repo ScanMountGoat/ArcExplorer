@@ -145,7 +145,6 @@ impl TableDelegate for ArcFilesTableDelegate {
 
         let display_format = cx.global::<ApplicationPreferences>().display_format;
 
-        // TODO: manually set background colors without opacity
         match col.key.as_ref() {
             "name" => h_flex()
                 .gap(px(10.0))
