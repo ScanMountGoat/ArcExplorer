@@ -1,4 +1,7 @@
-use std::{borrow::Cow, sync::LazyLock};
+use std::{
+    borrow::Cow,
+    sync::{Arc, LazyLock},
+};
 
 use directories::ProjectDirs;
 use gpui_kit::{
@@ -129,7 +132,8 @@ actions!(
 );
 
 pub struct Application {
-    arc: Entity<Option<ArcData>>,
+    // Use Arc<T> for read-only access from background threads.
+    arc: Entity<Option<Arc<ArcData>>>,
 
     path_bar: Entity<PathBar>,
 
@@ -164,7 +168,7 @@ impl Application {
             arc_startup_location
                 .as_ref()
                 .and_then(|path| match ArcData::from_path(path, region) {
-                    Ok(arc) => Some(arc),
+                    Ok(arc) => Some(Arc::new(arc)),
                     Err(e) => {
                         error!("Failed to open ARC file {path}: {e}");
                         None
@@ -408,7 +412,7 @@ impl Application {
                     let region = cx.global::<ApplicationPreferences>().arc_region;
                     match ArcData::from_path(&path, region) {
                         Ok(new_arc) => {
-                            view.arc.write(cx, Some(new_arc));
+                            view.arc.write(cx, Some(Arc::new(new_arc)));
                             view.change_folder(cx, window, ROOT_PATH.to_string());
                             cx.notify();
                         }
@@ -454,7 +458,7 @@ impl Application {
                     Ok(new_arc) => {
                         // TODO: save IP address to preferences if enabled
 
-                        this.arc.write(cx, Some(new_arc));
+                        this.arc.write(cx, Some(Arc::new(new_arc)));
                         this.change_folder(cx, window, ROOT_PATH.to_string());
                         cx.notify();
                     }
@@ -537,13 +541,19 @@ impl Application {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let output_folder = &cx.global::<ApplicationPreferences>().extract_location;
+        let output_folder = cx
+            .global::<ApplicationPreferences>()
+            .extract_location
+            .clone();
         let region = cx.global::<ApplicationPreferences>().arc_region;
-
         if let Some(arc) = self.arc.read(cx) {
-            if let Err(e) = arc.extract_all_files(output_folder, region) {
-                error!("Failed to extract all files: {e}");
-            }
+            let arc = arc.clone();
+            cx.background_spawn(async move {
+                if let Err(e) = arc.extract_all_files(&output_folder, region) {
+                    error!("Failed to extract all files: {e}");
+                }
+            })
+            .detach();
         }
     }
 
@@ -562,14 +572,22 @@ impl Application {
         }
     }
 
-    fn extract_file(&mut self, clicked_path: &str, cx: &Context<Application>) {
-        let output_folder = &cx.global::<ApplicationPreferences>().extract_location;
+    fn extract_file(&mut self, file: &str, cx: &Context<Application>) {
+        let output_folder = cx
+            .global::<ApplicationPreferences>()
+            .extract_location
+            .clone();
         let region = cx.global::<ApplicationPreferences>().arc_region;
+        let file = file.to_string();
 
         if let Some(arc) = self.arc.read(cx) {
-            if let Err(e) = arc.extract_file(output_folder, clicked_path, region) {
-                error!("Failed to extract {clicked_path}: {e}");
-            }
+            let arc = arc.clone();
+            cx.background_spawn(async move {
+                if let Err(e) = arc.extract_file(&output_folder, &file, region) {
+                    error!("Failed to extract {file}: {e}");
+                }
+            })
+            .detach();
         }
     }
 

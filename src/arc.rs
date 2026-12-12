@@ -90,7 +90,6 @@ impl ArcData {
                         format!("Failed to generate output folder {}", parent.display())
                     })?;
                 }
-
                 std::fs::write(&full_path, file_data)
                     .with_context(|| format!("Failed to write data to {}", full_path.display()))?;
             }
