@@ -14,13 +14,9 @@ use gpui_kit::{
         v_flex,
     },
     component::{
-        ActiveTheme, Icon, Sizable,
+        ActiveTheme, Icon,
         button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        form::{field, h_form},
         input::{Input, InputEvent, InputMode, InputState},
-        label::Label,
-        list::{List, ListDelegate, ListItem, ListState},
         menu::DropdownMenu,
         select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState},
         status_bar::StatusBar,
@@ -36,16 +32,20 @@ use strum::IntoEnumIterator;
 use tracing::error;
 
 use crate::{
+    app::{details::FileDetailsPanel, log::LogWindow, preferences::PreferencesWindow},
     arc::{
         ArcData, FileNodeInfo, ROOT_PATH, arc_file_count, arc_version, load_files, normalize_path,
         search_arc,
     },
     connect::{ConnectToArcInfo, ConnectToArcWindow},
     path_bar::{PathBar, PathBarEvent},
-    preferences::{ApplicationPreferences, IntegerDisplayFormat, VisualTheme},
+    preferences::ApplicationPreferences,
     table::{ArcFilesTableDelegate, update_table_column_sizes},
-    theme::apply_theme,
 };
+
+mod details;
+mod log;
+mod preferences;
 
 // Add any extra Lucide icons not included in the base icon set.
 icon_assets!(ExtraIcons, [Link]);
@@ -234,11 +234,7 @@ impl Application {
                             .unwrap_or_default();
 
                         this.details_panel.update(cx, |this, cx| {
-                            this.file.write(cx, Some(file));
-                            this.shared_file_list.update(cx, |this, cx| {
-                                this.delegate_mut().items = shared_files;
-                                cx.notify();
-                            });
+                            this.update_file(file, shared_files, cx);
                             cx.notify();
                         });
 
@@ -300,9 +296,7 @@ impl Application {
             this.table.update(cx, |state, cx| {
                 let PathBarEvent::Changed { old_path, new_path } = event;
 
-                // TODO: normalize paths (add to arc module with tests)
                 // TODO: is loading no files on invalid paths the most reasonable behavior?
-                // TODO: remove leading slash?
                 // TODO: visual error indication if no entry for path?
                 let preferences = cx.global::<ApplicationPreferences>();
 
@@ -671,131 +665,6 @@ impl RenderOnce for ApplicationMenu {
     }
 }
 
-#[derive(Default)]
-struct SharedFilesListDelegate {
-    items: Vec<SharedString>,
-    selected_index: Option<IndexPath>,
-}
-
-impl ListDelegate for SharedFilesListDelegate {
-    type Item = ListItem;
-
-    fn items_count(&self, _section: usize, _cx: &App) -> usize {
-        self.items.len()
-    }
-
-    fn render_item(
-        &mut self,
-        ix: IndexPath,
-        _window: &mut Window,
-        _cx: &mut Context<ListState<Self>>,
-    ) -> Option<Self::Item> {
-        self.items.get(ix.row).map(|item| {
-            ListItem::new(ix)
-                .child(Label::new(item).text_sm().truncate())
-                .selected(Some(ix) == self.selected_index)
-        })
-    }
-
-    fn set_selected_index(
-        &mut self,
-        ix: Option<IndexPath>,
-        _window: &mut Window,
-        cx: &mut Context<ListState<Self>>,
-    ) {
-        self.selected_index = ix;
-        cx.notify();
-    }
-}
-
-struct FileDetailsPanel {
-    file: Entity<Option<FileNodeInfo>>,
-    shared_file_list: Entity<ListState<SharedFilesListDelegate>>,
-}
-
-impl FileDetailsPanel {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let file = cx.new(|_cx| None);
-
-        let shared_file_list =
-            cx.new(|cx| ListState::new(SharedFilesListDelegate::default(), window, cx));
-
-        Self {
-            file,
-            shared_file_list,
-        }
-    }
-}
-
-impl Render for FileDetailsPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // TODO: how often should this be rerendering?
-
-        // TODO: avoid string cloning?
-        let display_format = cx.global::<ApplicationPreferences>().display_format;
-
-        if let Some(file) = self.file.read(cx) {
-            v_flex()
-                .text_size(px(14.0))
-                .size_full()
-                .gap(px(10.0))
-                .p_5()
-                .child(
-                    h_flex()
-                        .gap(px(10.0))
-                        .child(Icon::new(IconName::FolderClosed).large())
-                        .child(div().text_lg().child(file.name().to_string())),
-                )
-                .child(file.path().to_string())
-                .child(match file {
-                    FileNodeInfo::Folder { .. } => div().into_any_element(),
-                    FileNodeInfo::File {
-                        offset,
-                        description,
-                        is_compressed,
-                        is_regional,
-                        ..
-                    } => div()
-                        .grid()
-                        .grid_cols(2)
-                        .child("Description")
-                        .child(description.clone())
-                        .child("Offset")
-                        .child(offset.to_string())
-                        .child("Compressed")
-                        .child(if *is_compressed { "True" } else { "False" })
-                        .child("Compressed Size")
-                        .child(file.format_compressed_size(display_format))
-                        .child("Decompressed Size")
-                        .child(file.format_decompressed_size(display_format))
-                        .when(*is_regional, |this| {
-                            this.child(
-                                h_flex()
-                                    .gap(px(10.0))
-                                    .child(Icon::new(IconName::Globe))
-                                    .child("Regional"),
-                            )
-                            .child("True")
-                        })
-                        .into_any_element(),
-                })
-                .when(file.is_shared(), |this| {
-                    let count = self.shared_file_list.read(cx).delegate().items.len();
-                    this.child(
-                        h_flex()
-                            .gap(px(10.0))
-                            .child(Icon::new(IconName::Link))
-                            .child(format!("Shared with the following {count} files")),
-                    )
-                    // TODO: always show scroll bars if needed and not just on hover
-                    .child(List::new(&self.shared_file_list).max_h(px(250.0)))
-                })
-        } else {
-            div()
-        }
-    }
-}
-
 pub fn styled_input<T>(
     id: &'static str,
     input: &Entity<InputBaseState<InputMode>>,
@@ -869,12 +738,8 @@ fn search_input<T>(
         )
 }
 
-// TODO: recreate arcexplorer theme, fonts, icons
 impl Render for Application {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // TODO: match size and layout from original ArcExplorer as closely as possible
-        // TODO: Add additional window for settings
-
         v_flex()
             .size_full()
             .text_size(px(14.0))
@@ -1013,7 +878,7 @@ impl Render for Application {
                             .label("2 Errors")
                             .secondary()
                             .icon(IconName::TriangleAlert)
-                            .on_click(|_, window, cx| {
+                            .on_click(|_, _window, cx| {
                                 let bounds = Bounds::centered(None, size(px(700.0), px(500.0)), cx);
                                 let options = WindowOptions {
                                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -1033,239 +898,6 @@ impl Render for Application {
                                 .unwrap();
                             }),
                     ),
-            )
-    }
-}
-
-// TODO: Move to module
-// TODO: list delegate that links to tracing events
-// TODO: colored warning icons based on severity level
-// TODO: also include full formatted message for simplicity and to not only use color
-struct LogWindow {}
-
-impl LogWindow {
-    pub fn new(window: &mut Window, cx: &mut App) -> Self {
-        Self {}
-    }
-}
-
-impl Render for LogWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-    }
-}
-
-// TODO: move to module
-struct PreferencesWindow {
-    application_theme_select: Entity<SelectState<Vec<EnumSelectItem<VisualTheme>>>>,
-    display_format_select: Entity<SelectState<Vec<EnumSelectItem<IntegerDisplayFormat>>>>,
-    extract_location_input: Entity<InputBaseState<InputMode>>,
-    arc_startup_input: Entity<InputBaseState<InputMode>>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl PreferencesWindow {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let theme = cx.global::<ApplicationPreferences>().theme;
-
-        let application_theme_select = cx.new(|cx| enum_select_state(theme, window, cx));
-        let application_theme_select_sub =
-            cx.subscribe(&application_theme_select, |_this, _select, event, cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
-                        state.theme = *value;
-                        apply_theme(state.theme, cx);
-                        cx.notify()
-                    });
-                }
-            });
-
-        let display_format = cx.global::<ApplicationPreferences>().display_format;
-        let display_format_select = cx.new(|cx| enum_select_state(display_format, window, cx));
-        let display_format_select_sub =
-            cx.subscribe(&display_format_select, |_this, _select, event, cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
-                        state.display_format = *value;
-                        cx.notify();
-                    });
-                }
-            });
-
-        let extract_location = cx
-            .global::<ApplicationPreferences>()
-            .extract_location
-            .clone();
-        let extract_location_input =
-            cx.new(|cx| InputState::new(window, cx).default_value(extract_location));
-        let extract_location_input_sub =
-            cx.subscribe(&extract_location_input, |_this, state, event, cx| {
-                if let InputEvent::Change = event {
-                    let value = state.read(cx).value().to_string();
-                    cx.update_global(|state: &mut ApplicationPreferences, cx| {
-                        state.extract_location = value;
-                        cx.notify();
-                    });
-                }
-            });
-
-        let arc_startup = cx
-            .global::<ApplicationPreferences>()
-            .arc_startup_location
-            .clone()
-            .unwrap_or_default();
-        let arc_startup_input = cx.new(|cx| InputState::new(window, cx).default_value(arc_startup));
-        let arc_startup_input_sub = cx.subscribe(&arc_startup_input, |_this, state, event, cx| {
-            if let InputEvent::Change = event {
-                let value = state.read(cx).value().to_string();
-                cx.update_global(|state: &mut ApplicationPreferences, cx| {
-                    state.arc_startup_location = if !value.is_empty() { Some(value) } else { None };
-                    cx.notify();
-                });
-            }
-        });
-
-        Self {
-            application_theme_select,
-            display_format_select,
-            extract_location_input,
-            arc_startup_input,
-            _subscriptions: vec![
-                application_theme_select_sub,
-                display_format_select_sub,
-                extract_location_input_sub,
-                arc_startup_input_sub,
-            ],
-        }
-    }
-}
-
-impl Render for PreferencesWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let start_maximized = cx.global::<ApplicationPreferences>().start_maximized;
-        let merge_trailing_slash = cx.global::<ApplicationPreferences>().merge_trailing_slash;
-
-        h_form()
-            .p_5()
-            .label_width(px(200.0))
-            .child(field().label("Application Theme").child(styled_select(
-                "theme-select",
-                &self.application_theme_select,
-                window,
-                cx,
-            )))
-            .child(
-                field()
-                    .label("File Properties Display Format")
-                    .child(styled_select(
-                        "display-format-select",
-                        &self.display_format_select,
-                        window,
-                        cx,
-                    )),
-            )
-            .child(
-                field().label("Extract Location").child(
-                    h_flex()
-                        .gap(px(10.0))
-                        .child(styled_input(
-                            "extract-location",
-                            &self.extract_location_input,
-                            window,
-                            cx,
-                        ))
-                        .child(
-                            Button::new("open-folder")
-                                .label("Open Folder")
-                                .secondary()
-                                .w(px(100.0))
-                                .on_click(|_, _, cx| {
-                                    cx.spawn(async move |cx| {
-                                        // Await the native OS file picker without blocking the UI thread
-                                        let file_handle = AsyncFileDialog::new()
-                                            .set_title("Select Folder")
-                                            .pick_folder()
-                                            .await;
-
-                                        if let Some(handle) = file_handle {
-                                            let path = handle.path().to_string_lossy().to_string();
-                                            cx.update_global(
-                                                |state: &mut ApplicationPreferences, _cx| {
-                                                    state.extract_location = path;
-                                                    // TODO: update input when this changes?
-                                                },
-                                            );
-                                        }
-                                    })
-                                    .detach();
-                                }),
-                        ),
-                ),
-            )
-            .child(
-                field().label("Open ARC on startup").child(
-                    h_flex()
-                        .gap(px(10.0))
-                        .child(styled_input(
-                            "arc-startup",
-                            &self.arc_startup_input,
-                            window,
-                            cx,
-                        ))
-                        .child(
-                            Button::new("open-file")
-                                .label("Open File")
-                                .secondary()
-                                .w(px(100.0))
-                                .on_click(|_, _, cx| {
-                                    cx.spawn(async move |cx| {
-                                        // Await the native OS file picker without blocking the UI thread
-                                        let file_handle = AsyncFileDialog::new()
-                                            .set_title("Open")
-                                            .add_filter("ARC", &["arc"])
-                                            .pick_file()
-                                            .await;
-
-                                        if let Some(handle) = file_handle {
-                                            let path = handle.path().to_string_lossy().to_string();
-                                            cx.update_global(
-                                                |state: &mut ApplicationPreferences, _cx| {
-                                                    // TODO: update input when this changes?
-                                                    state.arc_startup_location = Some(path);
-                                                },
-                                            );
-                                        }
-                                    })
-                                    .detach();
-                                }),
-                        ),
-                ),
-            )
-            // TODO: left align these fields?
-            // TODO: match checkbox background to arcexplorer
-            .child(
-                field().child(
-                    Checkbox::new("start-maximized")
-                        .label("Start application maximized")
-                        .checked(start_maximized)
-                        .on_change(|checked, _, cx| {
-                            cx.update_global(|state: &mut ApplicationPreferences, _cx| {
-                                state.start_maximized = *checked;
-                            });
-                        }),
-                ),
-            )
-            .child(
-                field().child(
-                    Checkbox::new("merge-directories")
-                        .label("Merge directories differing by a trailing slash")
-                        .checked(merge_trailing_slash)
-                        .on_change(|checked, _, cx| {
-                            cx.update_global(|state: &mut ApplicationPreferences, _cx| {
-                                state.merge_trailing_slash = *checked
-                            });
-                        }),
-                ),
             )
     }
 }

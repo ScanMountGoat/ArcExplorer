@@ -302,7 +302,7 @@ pub fn load_files(
         let nodes = arc.get_dir_listing(path)?;
         Some(
             nodes
-                .into_iter()
+                .iter()
                 .map(|f| load_file_node(arc, *f, region))
                 .collect(),
         )
