@@ -65,6 +65,11 @@ impl ArcData {
         }
     }
 
+    pub fn extract_all_files(&self, output_folder: &str, region: Region) -> anyhow::Result<()> {
+        // TODO: do this without recursion by iterating over paths?
+        self.extract_file(output_folder, ROOT_PATH, region)
+    }
+
     pub fn extract_file(
         &self,
         output_folder: &str,

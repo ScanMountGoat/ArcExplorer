@@ -531,6 +531,22 @@ impl Application {
         }
     }
 
+    fn on_action_extract_all_files(
+        &mut self,
+        _: &ExtractAll,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let output_folder = &cx.global::<ApplicationPreferences>().extract_location;
+        let region = cx.global::<ApplicationPreferences>().arc_region;
+
+        if let Some(arc) = self.arc.read(cx) {
+            if let Err(e) = arc.extract_all_files(output_folder, region) {
+                error!("Failed to extract all files: {e}");
+            }
+        }
+    }
+
     fn on_action_table_extract_file(
         &mut self,
         _: &TableExtractFile,
@@ -848,6 +864,7 @@ impl Render for Application {
             .on_action(cx.listener(Self::on_action_connect_to_arc))
             .on_action(cx.listener(Self::on_action_open_preferences))
             .on_action(cx.listener(Self::on_action_extract_file))
+            .on_action(cx.listener(Self::on_action_extract_all_files))
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| {
