@@ -22,25 +22,29 @@ pub struct ArcData {
 }
 
 impl ArcData {
-    pub fn from_path<P: AsRef<std::path::Path>>(path: P, region: Region) -> Self {
+    pub fn from_path<P: AsRef<std::path::Path>>(path: P, region: Region) -> anyhow::Result<Self> {
         // TODO: avoid unwrap.
         let path = path.as_ref();
         let start = std::time::Instant::now();
-        let arc = ArcFile::open(path).unwrap();
+        let arc = ArcFile::open(path)?;
         println!("Open ARC: {:?}", start.elapsed());
 
-        Self::from_arc(path.to_string_lossy().to_string(), arc, region)
+        Ok(Self::from_arc(
+            path.to_string_lossy().to_string(),
+            arc,
+            region,
+        ))
     }
 
-    pub fn from_ip_address(ip: &str, region: Region) -> Self {
+    pub fn from_ip_address(ip: &str, region: Region) -> anyhow::Result<Self> {
         // TODO: avoid unwrap.
         // The port is set by the skyline plugin:
         // https://github.com/jam1garner/arc-network/blob/41e5fbeb440cff2a836967b2073ec59dc1bb17d5/src/lib.rs#L6
         let start = std::time::Instant::now();
-        let arc = ArcFile::open_over_network((ip, 43022)).unwrap();
+        let arc = ArcFile::open_over_network((ip, 43022))?;
         println!("Connect to ARC: {:?}", start.elapsed());
 
-        Self::from_arc(ip.to_string(), arc, region)
+        Ok(Self::from_arc(ip.to_string(), arc, region))
     }
 
     fn from_arc(file_path: String, arc: ArcFile, region: Region) -> Self {

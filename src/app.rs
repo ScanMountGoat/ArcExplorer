@@ -30,6 +30,7 @@ use gpui_kit::{
 use rfd::AsyncFileDialog;
 use smash_arc::Hash40;
 use strum::IntoEnumIterator;
+use tracing::error;
 
 use crate::{
     arc::{
@@ -158,12 +159,17 @@ impl Application {
             .arc_startup_location
             .clone();
 
-        // TODO: log errors.
         let start = std::time::Instant::now();
         let arc = cx.new(|_cx| {
             arc_startup_location
                 .as_ref()
-                .map(|path| ArcData::from_path(path, region))
+                .and_then(|path| match ArcData::from_path(path, region) {
+                    Ok(arc) => Some(arc),
+                    Err(e) => {
+                        error!("Failed to open ARC file {path}: {e}");
+                        None
+                    }
+                })
         });
         println!("Load ARC: {:?}", start.elapsed());
 
@@ -399,13 +405,15 @@ impl Application {
 
                 // Update view state back on the UI context and notify for re-render
                 this.update_in(cx, |view, window, cx| {
-                    // TODO: report errors.
                     let region = cx.global::<ApplicationPreferences>().arc_region;
-                    let new_arc = ArcData::from_path(path, region);
-
-                    view.arc.write(cx, Some(new_arc));
-                    view.change_folder(cx, window, ROOT_PATH.to_string());
-                    cx.notify();
+                    match ArcData::from_path(&path, region) {
+                        Ok(new_arc) => {
+                            view.arc.write(cx, Some(new_arc));
+                            view.change_folder(cx, window, ROOT_PATH.to_string());
+                            cx.notify();
+                        }
+                        Err(e) => error!("Failed to open ARC file {}: {e}", path.display()),
+                    }
                 })
                 .ok();
             }
@@ -440,15 +448,18 @@ impl Application {
             window,
             |this, _, event: &ConnectToArcInfo, window, cx| {
                 // Update view state back on the UI context and notify for re-render
-                // TODO: report errors.
                 let region = cx.global::<ApplicationPreferences>().arc_region;
-                let new_arc = ArcData::from_ip_address(event.ip_address.as_str(), region);
+                let ip = event.ip_address.as_str();
+                match ArcData::from_ip_address(ip, region) {
+                    Ok(new_arc) => {
+                        // TODO: save IP address to preferences if enabled
 
-                // TODO: save IP address to preferences if enabled
-
-                this.arc.write(cx, Some(new_arc));
-                this.change_folder(cx, window, ROOT_PATH.to_string());
-                cx.notify();
+                        this.arc.write(cx, Some(new_arc));
+                        this.change_folder(cx, window, ROOT_PATH.to_string());
+                        cx.notify();
+                    }
+                    Err(e) => error!("Failed to connect to ARC file at address {ip}: {e}"),
+                }
             },
         )
         .detach();
@@ -547,7 +558,7 @@ pub fn save_preferences_json(cx: &mut App) {
     let json = serde_json::to_string_pretty(cx.global::<ApplicationPreferences>()).unwrap();
     let output_path = application_directory().join("ApplicationPreferences.json");
     if let Err(e) = std::fs::write(output_path, json) {
-        // TODO: log error
+        error!("Failed to save preferences: {e}");
     }
 }
 
@@ -931,8 +942,54 @@ impl Render for Application {
                                         .unwrap_or_default()
                                 ))
                             }),
+                    )
+                    // TODO: hide if no logs
+                    .right(
+                        Button::new("open-logs")
+                            // TODO: only show errors in application log
+                            // TODO: 1 Error, 2 Errors, ...
+                            .label("2 Errors")
+                            .secondary()
+                            .icon(IconName::TriangleAlert)
+                            .on_click(|_, window, cx| {
+                                let bounds = Bounds::centered(None, size(px(700.0), px(500.0)), cx);
+                                let options = WindowOptions {
+                                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                                    titlebar: Some(TitlebarOptions {
+                                        title: Some("Application Log".into()),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                };
+                                open_window(options, cx, |window, cx| {
+                                    window.on_window_should_close(cx, |_window, cx| {
+                                        save_preferences_json(cx);
+                                        true
+                                    });
+                                    cx.new(|cx| LogWindow::new(window, cx))
+                                })
+                                .unwrap();
+                            }),
                     ),
             )
+    }
+}
+
+// TODO: Move to module
+// TODO: list delegate that links to tracing events
+// TODO: colored warning icons based on severity level
+// TODO: also include full formatted message for simplicity and to not only use color
+struct LogWindow {}
+
+impl LogWindow {
+    pub fn new(window: &mut Window, cx: &mut App) -> Self {
+        Self {}
+    }
+}
+
+impl Render for LogWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
     }
 }
 

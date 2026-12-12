@@ -288,6 +288,7 @@ dependencies = [
 name = "arc_explorer"
 version = "1.4.5"
 dependencies = [
+ "anyhow",
  "directories",
  "gpui-kit",
  "indexmap",

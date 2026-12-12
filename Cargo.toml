@@ -4,6 +4,7 @@ version = "1.4.5"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.105"
 directories = "6.0.0"
 gpui-kit = "0.12.0"
 indexmap = "2.14.2"

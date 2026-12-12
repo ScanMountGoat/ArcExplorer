@@ -2,6 +2,7 @@ use gpui_kit::{
     AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, application,
     init, open_window,
 };
+use tracing::error;
 
 use crate::{
     app::{AppAssets, Application, Quit, application_directory, save_preferences_json},
@@ -18,6 +19,8 @@ mod table;
 mod theme;
 
 fn main() {
+    tracing_subscriber::fmt().init();
+
     application().with_assets(AppAssets).run(|cx| {
         init(cx);
 
@@ -28,12 +31,13 @@ fn main() {
         });
 
         let start = std::time::Instant::now();
-        // TODO: log errors
-        let preferences: ApplicationPreferences =
-            std::fs::read_to_string(application_directory().join("ApplicationPreferences.json"))
-                .ok()
-                .and_then(|json| serde_json::from_str(&json).ok())
-                .unwrap_or_default();
+        let preferences = match read_preferences() {
+            Ok(preferences) => preferences,
+            Err(e) => {
+                error!("Error reading preferences: {e}");
+                Default::default()
+            }
+        };
         println!("Load preferences: {:?}", start.elapsed());
 
         initialize_themes(preferences.theme, cx);
@@ -71,4 +75,10 @@ fn main() {
         })
         .detach();
     });
+}
+
+fn read_preferences() -> anyhow::Result<ApplicationPreferences> {
+    let json =
+        std::fs::read_to_string(application_directory().join("ApplicationPreferences.json"))?;
+    serde_json::from_str(&json).map_err(Into::into)
 }

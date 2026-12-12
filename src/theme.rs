@@ -8,7 +8,6 @@ use crate::preferences::VisualTheme;
 
 pub fn initialize_themes(theme: VisualTheme, cx: &mut App) {
     // TODO: match theme to existing application
-    // TODO: create custom functions for some controls to handle setting borders on hover
     ThemeRegistry::global_mut(cx)
         .load_themes_from_str(include_str!("themes.json"))
         .unwrap();
@@ -27,8 +26,8 @@ pub fn apply_theme(theme: VisualTheme, cx: &mut App) {
             current.radius = px(0.0);
 
             // Remove forced 20% transparency when applying the config.
-            current.list_active = current.accent.alpha(1.0);
-            current.table_active = current.accent.alpha(1.0);
+            current.list_active = current.list_active.alpha(1.0);
+            current.table_active = current.table_active.alpha(1.0);
         });
     }
 }
