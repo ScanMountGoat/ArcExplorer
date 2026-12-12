@@ -516,6 +516,21 @@ impl Application {
         self.exit_folder(window, cx);
     }
 
+    fn on_action_extract_file(
+        &mut self,
+        _: &Extract,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let state = self.table.read(cx);
+        if let Some(index) = state.selected_row()
+            && let Some(file) = state.delegate().files.get(index)
+        {
+            let clicked_path = file.path();
+            self.extract_file(clicked_path, cx);
+        }
+    }
+
     fn on_action_table_extract_file(
         &mut self,
         _: &TableExtractFile,
@@ -526,8 +541,19 @@ impl Application {
         if let Some(index) = state.selected_row()
             && let Some(file) = state.delegate().files.get(index)
         {
-            let _clicked_path = file.path().to_string();
-            // TODO: extract the file or folder
+            let clicked_path = file.path();
+            self.extract_file(clicked_path, cx);
+        }
+    }
+
+    fn extract_file(&mut self, clicked_path: &str, cx: &Context<Application>) {
+        let output_folder = &cx.global::<ApplicationPreferences>().extract_location;
+        let region = cx.global::<ApplicationPreferences>().arc_region;
+
+        if let Some(arc) = self.arc.read(cx) {
+            if let Err(e) = arc.extract_file(output_folder, clicked_path, region) {
+                error!("Failed to extract {clicked_path}: {e}");
+            }
         }
     }
 
@@ -821,6 +847,7 @@ impl Render for Application {
             .on_action(cx.listener(Self::on_action_open_arc))
             .on_action(cx.listener(Self::on_action_connect_to_arc))
             .on_action(cx.listener(Self::on_action_open_preferences))
+            .on_action(cx.listener(Self::on_action_extract_file))
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| {

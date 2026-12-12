@@ -202,7 +202,7 @@ impl TableDelegate for ArcFilesTableDelegate {
         _window: &mut Window,
         _cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
-        // TODO: extract files if folder?
+        // TODO: "Extract Files" if folder?
         menu.menu("Extract File", Box::new(TableExtractFile))
             .menu("Open Parent Folder", Box::new(TableOpenParentFolder))
     }

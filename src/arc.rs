@@ -1,8 +1,9 @@
 use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
+    collections::HashMap,
+    path::{Path, PathBuf},
 };
 
+use anyhow::Context;
 use gpui_kit::SharedString;
 use indexmap::IndexSet;
 use rayon::prelude::*;
@@ -62,6 +63,45 @@ impl ArcData {
             file_path,
             shared_file_cache,
         }
+    }
+
+    pub fn extract_file(
+        &self,
+        output_folder: &str,
+        file_path_in_arc: &str,
+        region: Region,
+    ) -> anyhow::Result<()> {
+        // Normalize the path separators to match the OS.
+        let full_path: PathBuf = Path::new(output_folder)
+            .join(file_path_in_arc)
+            .components()
+            .collect();
+
+        // Assume nodes without file data are directories.
+        match self.arc.get_file_contents(file_path_in_arc, region) {
+            Ok(file_data) => {
+                if let Some(parent) = full_path.parent() {
+                    std::fs::create_dir_all(parent).with_context(|| {
+                        format!("Failed to generate output folder {}", parent.display())
+                    })?;
+                }
+
+                std::fs::write(&full_path, file_data)
+                    .with_context(|| format!("Failed to write data to {}", full_path.display()))?;
+            }
+            Err(_) => {
+                // Extract directories recursively.
+                // TODO: Is it faster to collect paths and extract in parallel?
+                if let Some(children) = load_files(&self.arc, file_path_in_arc, true, region) {
+                    for child in &children {
+                        // TODO: Allow extraction to continue if one file files?
+                        self.extract_file(output_folder, child.path(), region)?;
+                    }
+                }
+            }
+        }
+
+        Ok(())
     }
 }
 
