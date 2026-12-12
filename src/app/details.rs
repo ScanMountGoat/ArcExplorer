@@ -12,7 +12,7 @@ use gpui_kit::{
     px,
 };
 
-use crate::{arc::FileNodeInfo, preferences::ApplicationPreferences};
+use crate::{app::TEXT_SIZE, arc::FileNodeInfo, preferences::ApplicationPreferences};
 
 pub struct FileDetailsPanel {
     file: Entity<Option<FileNodeInfo>>,
@@ -55,7 +55,7 @@ impl Render for FileDetailsPanel {
 
         if let Some(file) = self.file.read(cx) {
             v_flex()
-                .text_size(px(14.0))
+                .text_size(TEXT_SIZE)
                 .size_full()
                 .gap(px(10.0))
                 .p_5()

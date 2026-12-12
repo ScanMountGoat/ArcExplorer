@@ -32,20 +32,30 @@ use strum::IntoEnumIterator;
 use tracing::error;
 
 use crate::{
-    app::{details::FileDetailsPanel, log::LogWindow, preferences::PreferencesWindow},
+    app::{
+        connect::{ConnectToArcInfo, ConnectToArcWindow},
+        details::FileDetailsPanel,
+        log::LogWindow,
+        path_bar::{PathBar, PathBarEvent},
+        preferences::PreferencesWindow,
+        table::{ArcFilesTableDelegate, update_table_column_sizes},
+    },
     arc::{
         ArcData, FileNodeInfo, ROOT_PATH, arc_file_count, arc_version, load_files, normalize_path,
         search_arc,
     },
-    connect::{ConnectToArcInfo, ConnectToArcWindow},
-    path_bar::{PathBar, PathBarEvent},
     preferences::ApplicationPreferences,
-    table::{ArcFilesTableDelegate, update_table_column_sizes},
 };
 
+mod connect;
 mod details;
 mod log;
+mod path_bar;
 mod preferences;
+mod table;
+
+// Text size is set per component instead of globally to avoid messing up layouts.
+const TEXT_SIZE: Pixels = px(14.0);
 
 // Add any extra Lucide icons not included in the base icon set.
 icon_assets!(ExtraIcons, [Link]);
@@ -742,7 +752,7 @@ impl Render for Application {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .size_full()
-            .text_size(px(14.0))
+            .text_size(TEXT_SIZE)
             .on_action(cx.listener(Self::on_action_open_arc))
             .on_action(cx.listener(Self::on_action_connect_to_arc))
             .on_action(cx.listener(Self::on_action_open_preferences))

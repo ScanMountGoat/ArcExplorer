@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Entity, Subscription, Window,
+    Entity, Rems, Subscription, Window,
     base::{h_flex, input::InputBaseState},
     component::{
         button::{Button, ButtonVariants},
@@ -14,7 +14,7 @@ use gpui_kit::{
 use rfd::AsyncFileDialog;
 
 use crate::{
-    app::{EnumSelectItem, enum_select_state, styled_input, styled_select},
+    app::{EnumSelectItem, TEXT_SIZE, enum_select_state, styled_input, styled_select},
     preferences::{ApplicationPreferences, IntegerDisplayFormat, VisualTheme},
     theme::apply_theme,
 };
@@ -109,6 +109,8 @@ impl Render for PreferencesWindow {
         let merge_trailing_slash = cx.global::<ApplicationPreferences>().merge_trailing_slash;
 
         h_form()
+            .text_size(TEXT_SIZE)
+            .label_text_size(Rems::from_pixels(TEXT_SIZE, window))
             .p_5()
             .label_width(px(200.0))
             .child(field().label("Application Theme").child(styled_select(

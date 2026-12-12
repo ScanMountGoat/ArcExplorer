@@ -1,4 +1,6 @@
-use gpui_kit::{App, Context, IntoElement, Render, Window, div};
+use gpui_kit::{App, Context, IntoElement, Render, Styled, Window, div};
+
+use crate::app::TEXT_SIZE;
 
 // TODO: list delegate that links to tracing events
 // TODO: colored warning icons based on severity level
@@ -13,6 +15,6 @@ impl LogWindow {
 
 impl Render for LogWindow {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        div().text_size(TEXT_SIZE)
     }
 }

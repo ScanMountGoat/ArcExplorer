@@ -9,7 +9,7 @@ use gpui_kit::{
     div, px,
 };
 
-use crate::app::styled_input;
+use crate::app::{TEXT_SIZE, styled_input};
 
 pub struct ConnectToArcInfo {
     pub ip_address: SharedString,
@@ -34,7 +34,7 @@ impl ConnectToArcWindow {
 impl Render for ConnectToArcWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .text_size(px(14.0))
+            .text_size(TEXT_SIZE)
             .grid()
             .grid_cols(2)
             .p_5()

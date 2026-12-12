@@ -12,10 +12,7 @@ use crate::{
 
 mod app;
 mod arc;
-mod connect;
-mod path_bar;
 mod preferences;
-mod table;
 mod theme;
 
 fn main() {
