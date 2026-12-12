@@ -3,13 +3,13 @@ use gpui_kit::{
     Styled, Window,
     base::input::{InputBaseState, InputMode, InputState},
     component::{
-        ActiveTheme,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
-        input::Input,
     },
     div, px,
 };
+
+use crate::app::styled_input;
 
 pub struct ConnectToArcInfo {
     pub ip_address: SharedString,
@@ -32,7 +32,7 @@ impl ConnectToArcWindow {
 }
 
 impl Render for ConnectToArcWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .text_size(px(14.0))
             .grid()
@@ -42,7 +42,7 @@ impl Render for ConnectToArcWindow {
             .child("IP Address")
             // TODO: better input for IP address?
             // TODO: tooltip
-            .child(Input::new(&self.ip_input).bg(cx.theme().background))
+            .child(styled_input("ip-address-input", &self.ip_input, window, cx))
             .child(
                 div().col_span(2).child(
                     Checkbox::new("remember-settings")

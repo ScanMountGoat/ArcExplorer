@@ -19,7 +19,7 @@ use gpui_kit::{
         label::Label,
         list::{List, ListDelegate, ListItem, ListState},
         menu::DropdownMenu,
-        select::{Select, SelectEvent, SelectItem, SelectState},
+        select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState},
         status_bar::StatusBar,
         table::{DataTable, TableEvent, TableState},
     },
@@ -725,7 +725,7 @@ impl Render for FileDetailsPanel {
     }
 }
 
-fn styled_input<T>(
+pub fn styled_input<T>(
     id: &'static str,
     input: &Entity<InputBaseState<InputMode>>,
     window: &mut Window,
@@ -745,6 +745,31 @@ fn styled_input<T>(
         .border_color(border_color)
         .hover(|style| style.border_color(cx.theme().ring))
         .child(Input::new(input).appearance(false))
+}
+
+fn styled_select<T, D>(
+    id: &'static str,
+    select: &Entity<SelectState<D>>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) -> impl IntoElement
+where
+    D: SelectDelegate,
+{
+    let is_focused = select.read(cx).focus_handle(cx).is_focused(window);
+    let border_color = if is_focused {
+        cx.theme().ring
+    } else {
+        cx.theme().input
+    };
+
+    div()
+        .id(id)
+        .border_1()
+        .size_full()
+        .border_color(border_color)
+        .hover(|style| style.border_color(cx.theme().ring))
+        .child(Select::new(select).appearance(false))
 }
 
 fn search_input<T>(
@@ -812,12 +837,12 @@ impl Render for Application {
                                         .justify_end()
                                         .gap(px(10.0))
                                         .child("ARC Region")
-                                        .child(
-                                            div().w_40().child(
-                                                Select::new(&self.region_select)
-                                                    .bg(cx.theme().background),
-                                            ),
-                                        )
+                                        .child(div().w_40().child(styled_select(
+                                            "region-select",
+                                            &self.region_select,
+                                            window,
+                                            cx,
+                                        )))
                                         .child(div().w_40().child(search_input(
                                             "search-input",
                                             &self.search_input,
@@ -1001,19 +1026,24 @@ impl Render for PreferencesWindow {
         let start_maximized = cx.global::<ApplicationPreferences>().start_maximized;
         let merge_trailing_slash = cx.global::<ApplicationPreferences>().merge_trailing_slash;
 
-        // TODO: border on hover for selects
         h_form()
             .p_5()
             .label_width(px(200.0))
-            .child(
-                field()
-                    .label("Application Theme")
-                    .child(Select::new(&self.application_theme_select).bg(cx.theme().background)),
-            )
+            .child(field().label("Application Theme").child(styled_select(
+                "theme-select",
+                &self.application_theme_select,
+                window,
+                cx,
+            )))
             .child(
                 field()
                     .label("File Properties Display Format")
-                    .child(Select::new(&self.display_format_select).bg(cx.theme().background)),
+                    .child(styled_select(
+                        "display-format-select",
+                        &self.display_format_select,
+                        window,
+                        cx,
+                    )),
             )
             .child(
                 field().label("Extract Location").child(
