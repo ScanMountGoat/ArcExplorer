@@ -24,20 +24,18 @@ The textbox above the file list shows the current folder. Modify the path in the
 Keyboard shortcuts are listed below. 
 | Action | Keys |
 | --- | --- |
-| Enter Selected Folder | Enter, Right Arrow |
+| Enter Selected Folder | Enter, Right Arrow, Cmd + Down Arrow |
 | Move Selection Up | Up Arrow | 
 | Move Selection Down | Down Arrow |
-| Exit Selected Folder | Left Arrow, Alt + Up Arrow |
+| Exit Selected Folder | Left Arrow, Alt + Up Arrow, Cmd + Up Arrow |
 
 ## Searching
 Type paths or parts of a path into the search box to search the entire ARC. This works if the ARC is opened from a file or when connecting over the network. The search is "fuzzy", so small inaccuracies in spelling don' t matter like "mrio" instead of "mario". To clear the search results and return to the ARC root, delete the text in the search bar.
 
 ## Updating Hashes
-<img src="https://github.com/ScanMountGoat/ArcExplorer/blob/master/hash_update.jpg" align="top" height="auto" width="auto">  
-
 When the program launches, it will check Github for any hash label updates. If an update is available, a dialog will appear with details on the new commit. Click the update button to download and load the new hashes.   
 
-If any errors occur, check the `log.txt` for details in the application's data directory (`%localappdata%\ArcExplorer` on Windows). This directory also contains the downloaded `hashes.txt` file. Deleting the `hashes.txt` file will prompt the application to redownload the latest hashes after relaunching the application. This can resolve errors in some cases.  
+If any errors occur, check the `log.txt` for details in the application's data directory (`%localappdata%\ArcExplorer` on Windows). This directory also contains the downloaded `hashes.txt` file. If the hashes fail to load for any reason, Arc Explorer will use hashes bundled with the application.
 
 ## Application Log
 If the application encounters an error, click the red error icon to see details on the error. Application errors, warnings, and additional performance information are logged to the `log.txt` file in the application's data directory (`%localappdata%\ArcExplorer` on Windows). If an extract operation fails or the data.arc won't open, check the `log.txt` for details. Include the relevant lines from the `log.txt` when reporting issues if possible. 
@@ -52,14 +50,10 @@ Folders or individual files can be extracted by right clicking the folder or fil
 Various aspects of the program can be customized in the preferences window by selecting Settings > Preferences in the top menu. The preferences window allows toggling the dark theme, using hexedecimal or decimal for file properties, etc. 
 
 ## Building
-This project contains submodules, so clone with `git clone --recursive https://github.com/ScanMountGoat/ArcExplorer`.  
-Build in Visual Studio 2022 or later or using `dotnet build` from terminal.  
-This requires the .NET 8.0 SDK and a recent Rust toolchain.
+Run `cargo build --release` with a recent Rust toolchain installed.
 
 ## Credits
-[AvaloniaUI](https://github.com/AvaloniaUI/Avalonia) - cross platform UI Framework  
-[SmashArcNet](https://github.com/ScanMountGoat/SmashArcNet) - C# wrapper for smash-arc  
+[gpui-kit](https://github.com/longbridge/gpui-kit) - cross platform UI Framework  
 [smash-arc](https://github.com/jam1garner/smash-arc) - Rust lib for interacting with the data.arc  
 [ArcCross](https://github.com/Ploaj/ArcCross) - original .Net ARC file browser  
 [archive-hashes](https://github.com/ultimate-research/archive-hashes) - hashes for file and directory paths  
-Application icons except for the main application icon and some file format specific icons are from the [Visual Studio 2019 Image Library](https://www.microsoft.com/en-us/download/details.aspx?id=35825)
