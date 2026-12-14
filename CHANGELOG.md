@@ -4,6 +4,7 @@
 * Updated the application logo for MacOS to use the "squircle" design to match design guidelines.
 * Added additional keyboard shortcuts for file navigation.
 * Added separate downloads for Intel and Apple silicon macs.
+* Updated the bundled hashes to the latest commit.
 
 ## v1.4.5 - 2024-01-21
 * Upgraded to .NET 8.0.
