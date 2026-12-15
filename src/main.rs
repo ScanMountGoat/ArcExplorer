@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use gpui_kit::{
     AppContext, Bounds, KeyBinding, TaskExt, WindowBounds, WindowOptions, application,
     component::TitleBar, init, open_window,
