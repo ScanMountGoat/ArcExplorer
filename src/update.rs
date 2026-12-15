@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use self_update::{
-    backends::github::Update, cargo_crate_version, check_interval::UpdateCheckGuard,
+    backends::github::AsyncUpdate, cargo_crate_version, check_interval::UpdateCheckGuard,
 };
 use tracing::error;
 
@@ -9,7 +9,7 @@ use crate::app::application_directory;
 
 pub struct NewRelease {
     pub tag: String,
-    pub update: Option<Update>,
+    pub update: Option<AsyncUpdate>,
     pub release_notes: Option<String>,
 }
 
@@ -25,7 +25,8 @@ pub async fn check_for_updates() -> anyhow::Result<Option<NewRelease>> {
         let update = configure_update()?;
 
         let tag = update
-            .is_update_available()?
+            .is_update_available_async()
+            .await?
             .map(|r| r.version().to_string());
         (Some(update), tag)
     } else {
@@ -48,7 +49,7 @@ pub async fn check_for_updates() -> anyhow::Result<Option<NewRelease>> {
     Ok(new_release)
 }
 
-fn configure_update() -> anyhow::Result<Update> {
+fn configure_update() -> anyhow::Result<AsyncUpdate> {
     // The GitHub release only has compiled binaries for common configurations.
     let target = if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         "win_x64"
@@ -86,7 +87,7 @@ fn configure_update() -> anyhow::Result<Update> {
         update.bundle_path_in_archive("arc_explorer.app");
     }
 
-    update.build().map_err(Into::into)
+    update.build_async().map_err(Into::into)
 }
 
 async fn get_release_notes(current_tag: &str, new_tag: &str) -> Option<String> {
