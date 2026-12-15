@@ -7,9 +7,10 @@ use async_channel::Receiver;
 use async_compat::CompatExt;
 use directories::ProjectDirs;
 use gpui_kit::{
-    App, AssetSource, AsyncApp, Bounds, Entity, Focusable, Image, ImageFormat, IntoElement,
-    KeyBinding, MouseButton, NavigationDirection, Pixels, Result, SharedString, Subscription,
-    TitlebarOptions, WeakEntity, Window, WindowBounds, WindowKind, WindowOptions, actions,
+    AnyWindowHandle, App, AssetSource, AsyncApp, Bounds, Entity, Focusable, Global, Image,
+    ImageFormat, IntoElement, KeyBinding, MouseButton, NavigationDirection, Pixels, Result,
+    SharedString, Subscription, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowKind,
+    WindowOptions, actions,
     assets::{Assets, IconName, icon_assets},
     base::{
         FocusableExt, IndexPath, h_flex, h_resizable, input::InputBaseState, resizable_panel,
@@ -156,6 +157,13 @@ actions!(
     ]
 );
 
+#[derive(Default)]
+struct WindowHandles {
+    preferences: Option<AnyWindowHandle>,
+}
+
+impl Global for WindowHandles {}
+
 pub struct Application {
     // Use Arc<T> for read-only access from background threads.
     arc: Entity<Option<Arc<ArcData>>>,
@@ -183,6 +191,9 @@ impl Application {
         let log_list =
             cx.new(|cx| ListState::new(LogListDelegate::default(), window, cx).selectable(false));
         drain_logs_into_log_list(cx, rx);
+
+        // This needs to be set before any windows are created.
+        cx.set_global(WindowHandles::default());
 
         update_hashes(cx);
         update_application(cx);
@@ -510,14 +521,35 @@ impl Application {
             ..TitleBar::window_options()
         };
         let logo = self.application_logo.clone();
-        open_window(options, cx, |window, cx| {
+
+        // Focus an existing window if it is already open.
+        if let Some(handle) = cx.global::<WindowHandles>().preferences {
+            // This only fails if the window is already closed.
+            if handle
+                .update(cx, |_, window, cx| {
+                    window.activate_window();
+                    cx.activate(true);
+                })
+                .is_ok()
+            {
+                return;
+            }
+        }
+
+        let task = open_window(options, cx, |window, cx| {
             window.on_window_should_close(cx, |_window, cx| {
                 save_preferences_json(cx);
                 true
             });
             cx.new(|cx| PreferencesWindow::new(logo, window, cx))
+        });
+
+        cx.spawn(async |_, cx| {
+            if let Ok((handle, _)) = task.await {
+                cx.update_global(|state: &mut WindowHandles, _| state.preferences = Some(handle));
+            }
         })
-        .detach_and_log_err(cx);
+        .detach();
     }
 
     fn on_action_table_enter_folder(
