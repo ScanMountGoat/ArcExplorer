@@ -19,7 +19,7 @@ The program also supports opening an ARC file over the network by connecting to 
 ## Navigation
 Navigating the ARC file can be done with the mouse or the keyboard. Double click a folder to open it. Click the "Exit Folder" button to exit the current folder and go the parent folder. 
 
-The textbox above the file list shows the current folder. Modify the path in the textbox to navigate directly to the desired folder. For example, copy paste `fighter/mario/model/body/c00` into the textbox to avoid having to click `fighter` > `mario` > `model` > `body` > `c00` individually.   
+The path bar above the file list shows the current folder. Click any of the path component buttons like `fighter` or `mario` to navigate directly to that folder. Click on an empty area in the path bar to edit the path as text and confirm the edit to change back to folder buttons. Modify the path in the textbox to navigate directly to the desired folder. For example, copy paste `fighter/mario/model/body/c00` into the textbox to avoid having to click `fighter` > `mario` > `model` > `body` > `c00` individually.   
 
 Keyboard shortcuts are listed below. 
 | Action | Keys |
@@ -38,7 +38,7 @@ When the program launches, it will check Github for any hash label updates. If a
 If any errors occur, check the `log.txt` for details in the application's data directory (`%localappdata%\ArcExplorer` on Windows). This directory also contains the downloaded `hashes.txt` file. If the hashes fail to load for any reason, Arc Explorer will use hashes bundled with the application.
 
 ## Application Log
-If the application encounters an error, click the red error icon to see details on the error. Application errors, warnings, and additional performance information are logged to the `log.txt` file in the application's data directory (`%localappdata%\ArcExplorer` on Windows). If an extract operation fails or the data.arc won't open, check the `log.txt` for details. Include the relevant lines from the `log.txt` when reporting issues if possible. 
+If the application encounters an error, click the error icon to see details on the error. Application errors, warnings, and additional performance information are logged to the `log.txt` file in the application's data directory (`%localappdata%\ArcExplorer` on Windows). If an extract operation fails or the data.arc won't open, check the `log.txt` for details. Include the relevant lines from the `log.txt` when reporting issues if possible. 
 
 ## File Details Panel
 The right panel contains details on the currently selected file or folder. If a file is selected, the details panel displays information such as the file name and full path, compressed size, offset, etc. Shared files use the same data, so edits to one of the files will update all the other files shared with it. Shared files have a link icon in the file tree and a corresponding list of files shared with that file in the details view.  
