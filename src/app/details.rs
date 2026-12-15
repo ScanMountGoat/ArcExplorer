@@ -12,7 +12,11 @@ use gpui_kit::{
     px,
 };
 
-use crate::{app::TEXT_SIZE, arc::FileNodeInfo, preferences::ApplicationPreferences};
+use crate::{
+    app::TEXT_SIZE,
+    arc::FileNodeInfo,
+    preferences::{ApplicationPreferences, IntegerDisplayFormat},
+};
 
 pub struct FileDetailsPanel {
     file: Entity<Option<FileNodeInfo>>,
@@ -73,30 +77,47 @@ impl Render for FileDetailsPanel {
                         description,
                         is_compressed,
                         is_regional,
+                        compressed_size,
+                        decompressed_size,
                         ..
-                    } => div()
-                        .grid()
-                        .grid_cols(2)
-                        .child("Description")
-                        .child(description.clone())
-                        .child("Offset")
-                        .child(offset.to_string())
-                        .child("Compressed")
-                        .child(if *is_compressed { "True" } else { "False" })
-                        .child("Compressed Size")
-                        .child(file.format_compressed_size(display_format))
-                        .child("Decompressed Size")
-                        .child(file.format_decompressed_size(display_format))
-                        .when(*is_regional, |this| {
-                            this.child(
-                                h_flex()
-                                    .gap(px(10.0))
-                                    .child(Icon::new(IconName::Globe))
-                                    .child("Regional"),
-                            )
-                            .child("True")
-                        })
-                        .into_any_element(),
+                    } => {
+                        let mut compressed_size_text = file.format_compressed_size(display_format);
+                        if display_format == IntegerDisplayFormat::Decimal {
+                            compressed_size_text =
+                                format!("{compressed_size_text} ({compressed_size} bytes)");
+                        }
+
+                        let mut decompressed_size_text =
+                            file.format_decompressed_size(display_format);
+                        if display_format == IntegerDisplayFormat::Decimal {
+                            decompressed_size_text =
+                                format!("{decompressed_size_text} ({decompressed_size} bytes)");
+                        }
+
+                        div()
+                            .grid()
+                            .grid_cols(2)
+                            .child("Description")
+                            .child(description.clone())
+                            .child("Offset")
+                            .child(offset.to_string())
+                            .child("Compressed")
+                            .child(if *is_compressed { "True" } else { "False" })
+                            .child("Compressed Size")
+                            .child(compressed_size_text)
+                            .child("Decompressed Size")
+                            .child(decompressed_size_text)
+                            .when(*is_regional, |this| {
+                                this.child(
+                                    h_flex()
+                                        .gap(px(10.0))
+                                        .child(Icon::new(IconName::Globe))
+                                        .child("Regional"),
+                                )
+                                .child("True")
+                            })
+                            .into_any_element()
+                    }
                 })
                 .when(file.is_shared(), |this| {
                     let count = self.shared_file_list.read(cx).delegate().items.len();
