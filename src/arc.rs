@@ -25,7 +25,6 @@ pub struct ArcData {
 
 impl ArcData {
     pub fn from_path<P: AsRef<std::path::Path>>(path: P, region: Region) -> anyhow::Result<Self> {
-        // TODO: avoid unwrap.
         let path = path.as_ref();
         let start = std::time::Instant::now();
         let arc = ArcFile::open(path)?;
@@ -43,7 +42,6 @@ impl ArcData {
     }
 
     pub fn from_ip_address(ip: &str, region: Region) -> anyhow::Result<Self> {
-        // TODO: avoid unwrap.
         // The port is set by the skyline plugin:
         // https://github.com/jam1garner/arc-network/blob/41e5fbeb440cff2a836967b2073ec59dc1bb17d5/src/lib.rs#L6
         let start = std::time::Instant::now();
@@ -207,8 +205,7 @@ impl FileNodeInfo {
             FileNodeInfo::Folder { .. } => Vec::new(),
             FileNodeInfo::File { hash, .. } => {
                 if let Some(file_data_index) = file_data_index(&arc.arc, *hash, region) {
-                    // TODO: avoid clone
-                    let hashes = arc.shared_file_cache[&file_data_index].clone();
+                    let hashes = &arc.shared_file_cache[&file_data_index];
                     let mut files: Vec<_> = files_from_hashes(&arc.arc, hashes, region)
                         .into_iter()
                         .map(|f| f.path().into())
@@ -317,7 +314,6 @@ fn load_file_node(arc: &ArcFile, f: FileNode, region: Region) -> FileNodeInfo {
 }
 
 fn file_info(arc: &ArcFile, hash: Hash40, region: Region) -> FileNodeInfo {
-    // TODO: use the current region.
     if let Ok(info) = arc.get_file_metadata(hash, region) {
         let (path, name, extension) = if info.is_stream {
             let stream_file_path = hash_name(info.path_hash);
@@ -440,19 +436,18 @@ pub fn search_arc(
     region: Region,
 ) -> Vec<FileNodeInfo> {
     let matches = search_cache.search(search_term, &GLOBAL_LABELS.read(), 2000);
-
-    files_from_hashes(arc, matches, region)
+    files_from_hashes(arc, &matches, region)
 }
 
-fn files_from_hashes(arc: &ArcFile, hashes: Vec<Hash40>, region: Region) -> Vec<FileNodeInfo> {
+fn files_from_hashes(arc: &ArcFile, hashes: &[Hash40], region: Region) -> Vec<FileNodeInfo> {
     hashes
         .into_iter()
         .map(|hash| {
             // TODO: Is there a better way to detect files vs folders?
             if arc.get_dir_info_from_hash(hash).is_ok() {
-                folder_info(hash)
+                folder_info(*hash)
             } else {
-                file_info(arc, hash, region)
+                file_info(arc, *hash, region)
             }
         })
         .collect()

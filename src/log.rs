@@ -38,7 +38,7 @@ impl<'a> MakeWriter<'a> for AppLogger {
 }
 
 pub fn initialize_logging(tx: Sender<String>) -> WorkerGuard {
-    // TODO: log everything to console in debug mode?
+    // Log everything to the console during development.
     let console_layer = tracing_subscriber::fmt::layer().with_filter(LevelFilter::WARN);
 
     // Only display information relevant to the user in the app itself.

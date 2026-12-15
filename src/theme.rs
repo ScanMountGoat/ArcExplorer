@@ -7,7 +7,6 @@ use gpui_kit::{
 use crate::preferences::VisualTheme;
 
 pub fn initialize_themes(theme: VisualTheme, cx: &mut App) {
-    // TODO: match theme to existing application
     ThemeRegistry::global_mut(cx)
         .load_themes_from_str(include_str!("themes.json"))
         .unwrap();

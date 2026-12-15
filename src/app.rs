@@ -221,7 +221,6 @@ impl Application {
         let delegate = ArcFilesTableDelegate::new(files);
         let table = cx.new(|cx| {
             // Update the table when any preferences change like display format.
-            // TODO: store this subscription?
             cx.observe_global::<ApplicationPreferences>(|_, cx| {
                 cx.notify();
             })
@@ -257,7 +256,7 @@ impl Application {
                     if let Some(file) = delegate.files.get(*index).cloned() {
                         let region = cx.global::<ApplicationPreferences>().arc_region;
 
-                        // TODO: Just load this when loading the file itself?
+                        // Lazily load any data that might be slow enough to cause stutters.
                         let shared_files = this
                             .arc
                             .read(cx)
@@ -275,7 +274,6 @@ impl Application {
                 }
                 TableEvent::DoubleClickedRow(index) => {
                     // Load the files from the selected folder.
-                    // TODO: make this async?
                     let delegate = table.read(cx).delegate();
                     // Check the type to avoid trying to enter files.
                     if let Some(file) = delegate.files.get(*index)
@@ -356,13 +354,12 @@ impl Application {
 
     fn search_files(&mut self, search_term: &str, cx: &mut Context<Application>) {
         // TODO: does this need to be debounced and/or made async?
-
         if let Some(arc) = self.arc.read(cx).as_ref() {
             let region = cx.global::<ApplicationPreferences>().arc_region;
             let new_files = search_arc(&arc.arc, &arc.search_cache, search_term, region);
 
             self.table.update(cx, |state, cx| {
-                // TODO: how does this work with sorting?
+                // TODO: how should search work with sorting?
                 state.delegate_mut().files = new_files;
                 cx.notify();
             });
@@ -415,14 +412,13 @@ impl Application {
 
                 if let Some(new_arc) = new_arc {
                     // Update view state back on the UI context and notify for re-render
-                    this.update(cx, |view, cx| {
+                    let _ = this.update(cx, |view, cx| {
                         view.arc.write(cx, Some(Arc::new(new_arc)));
                         view.change_folder(cx, ROOT_PATH.to_string());
                         // This is needed since the root path may already be set.
                         view.load_folder(ROOT_PATH, ROOT_PATH, cx);
                         cx.notify();
-                    })
-                    .unwrap();
+                    });
                 }
             }
         })
@@ -459,10 +455,7 @@ impl Application {
                     let new_arc = cx
                         .background_spawn(async move {
                             match ArcData::from_ip_address(&ip, region) {
-                                Ok(new_arc) => {
-                                    // TODO: save IP address to preferences if enabled
-                                    Some(new_arc)
-                                }
+                                Ok(new_arc) => Some(new_arc),
                                 Err(e) => {
                                     error!("Failed to connect to ARC file at address {ip}: {e:?}");
                                     None
