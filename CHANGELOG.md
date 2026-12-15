@@ -5,6 +5,7 @@
 * Added additional keyboard shortcuts for file navigation.
 * Added separate downloads for Intel and Apple silicon macs.
 * Updated the bundled hashes to the latest commit.
+* Added support for downloading and installing updates from the new release window.
 
 ## 1.4.5 - 2024-01-21
 * Upgraded to .NET 8.0.

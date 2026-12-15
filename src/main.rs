@@ -19,6 +19,7 @@ mod hash_update;
 mod log;
 mod preferences;
 mod theme;
+mod update;
 
 fn main() {
     // Connect logs from any thread to the main gpui thread.

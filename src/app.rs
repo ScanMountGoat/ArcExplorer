@@ -44,6 +44,7 @@ use crate::{
         path_bar::{PathBar, PathBarEvent},
         preferences::PreferencesWindow,
         table::{ArcFilesTableDelegate, update_table_column_sizes},
+        update::UpdateWindow,
     },
     arc::{
         ArcData, FileNodeInfo, ROOT_PATH, arc_file_count, arc_version, load_files, normalize_path,
@@ -51,6 +52,7 @@ use crate::{
     },
     hash_update::finder_newer_hashes_commit,
     preferences::ApplicationPreferences,
+    update::check_for_updates,
 };
 
 pub mod connect;
@@ -60,6 +62,7 @@ pub mod log;
 pub mod path_bar;
 pub mod preferences;
 pub mod table;
+pub mod update;
 
 // Text size is set per component instead of globally to avoid messing up layouts.
 // This is necessary for the custom titlebar to have the correct layout.
@@ -182,6 +185,7 @@ impl Application {
         drain_logs_into_log_list(cx, rx);
 
         update_hashes(cx);
+        update_application(cx);
 
         set_global_hashes();
 
@@ -773,6 +777,41 @@ fn update_hashes(cx: &mut Context<'_, Application>) {
                 };
                 open_window(options, cx, |_window, cx| {
                     cx.new(|_cx| HashUpdateWindow::new(hashes_commit))
+                })
+                .detach_and_log_err(cx);
+            });
+        }
+    })
+    .detach();
+}
+
+fn update_application(cx: &mut Context<'_, Application>) {
+    cx.spawn(async move |_, cx| {
+        let new_release = cx
+            .background_spawn(async move {
+                // self_update uses tokio but gpui uses smol, so add a compat() call.
+                let result = check_for_updates().compat().await;
+                result
+                    .inspect_err(|e| error!("Error checking for update: {e:?}"))
+                    .ok()
+                    .flatten()
+            })
+            .await;
+
+        if let Some(new_release) = new_release {
+            cx.update(|cx| {
+                let bounds = Bounds::centered(None, size(px(800.0), px(400.0)), cx);
+                let options = WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("New release available".into()),
+                        ..Default::default()
+                    }),
+                    kind: WindowKind::Dialog,
+                    ..Default::default()
+                };
+                open_window(options, cx, |_window, cx| {
+                    cx.new(|cx| UpdateWindow::new(new_release, cx))
                 })
                 .detach_and_log_err(cx);
             });
