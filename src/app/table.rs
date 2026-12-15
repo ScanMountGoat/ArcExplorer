@@ -22,6 +22,7 @@ pub struct ArcFilesTableDelegate {
     pub files: Vec<FileNodeInfo>,
     pub columns: Vec<Column>,
     pub column_to_sort: Option<(usize, ColumnSort)>,
+    pub enable_sorting: bool,
 }
 
 impl ArcFilesTableDelegate {
@@ -41,10 +42,14 @@ impl ArcFilesTableDelegate {
                     .sortable(),
             ],
             column_to_sort: None,
+            enable_sorting: true,
         }
     }
 
     pub fn apply_sort(&mut self) {
+        if !self.enable_sorting {
+            return;
+        }
         if let Some((column_index, sort)) = self.column_to_sort {
             match self.columns[column_index].key.as_ref() {
                 "name" => match sort {

@@ -249,6 +249,14 @@ impl Application {
                     // No search term should restore the files prior to searching.
                     let folder_path = this.path_bar.read(cx).path().to_string();
                     this.change_folder(cx, folder_path.clone());
+                    // This is needed since the path is already set.
+                    this.load_folder(&folder_path, &folder_path, cx);
+                    this.table.update(cx, |state, cx| {
+                        // Search conflicts with sorting, so only enable sorting when search is done.
+                        state.delegate_mut().enable_sorting = true;
+                        state.delegate_mut().apply_sort();
+                        cx.notify();
+                    })
                 }
             }
         });
@@ -363,8 +371,9 @@ impl Application {
             let new_files = search_arc(&arc.arc, &arc.search_cache, search_term, region);
 
             self.table.update(cx, |state, cx| {
-                // TODO: how should search work with sorting?
                 state.delegate_mut().files = new_files;
+                // Search results are ordered by how closely they match and should not be sorted.
+                state.delegate_mut().enable_sorting = false;
                 cx.notify();
             });
 
