@@ -107,7 +107,7 @@ pub fn application_directory() -> std::path::PathBuf {
 }
 
 pub fn hashes_path() -> std::path::PathBuf {
-    application_directory().join("hashes.txt")
+    application_directory().join("Hashes.txt")
 }
 
 #[derive(Debug, Clone)]
@@ -817,7 +817,7 @@ fn set_global_hashes() {
         .unwrap_or_else(|_| {
             // Use the included hashes in case the update process fails for some reason.
             // The included hashes already cover almost every file.
-            Hash40::set_global_labels(HashLabels::from_string(include_str!("hashes.txt")))
+            Hash40::set_global_labels(HashLabels::from_string(include_str!("Hashes.txt")))
         });
 }
 

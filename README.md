@@ -35,7 +35,7 @@ Type paths or parts of a path into the search box to search the entire ARC. This
 ## Updating Hashes
 When the program launches, it will check Github for any hash label updates. If an update is available, a dialog will appear with details on the new commit. Click the update button to download and load the new hashes.   
 
-If any errors occur, check the `log.txt` for details in the application's data directory (`%localappdata%\ArcExplorer` on Windows). This directory also contains the downloaded `hashes.txt` file. If the hashes fail to load for any reason, Arc Explorer will use hashes bundled with the application.
+If any errors occur, check the `log.txt` for details in the application's data directory (`%localappdata%\ArcExplorer` on Windows). This directory also contains the downloaded `Hashes.txt` file. If the hashes fail to load for any reason, Arc Explorer will use hashes bundled with the application.
 
 ## Application Log
 If the application encounters an error, click the error icon to see details on the error. Application errors, warnings, and additional performance information are logged to the `log.txt` file in the application's data directory (`%localappdata%\ArcExplorer` on Windows). If an extract operation fails or the data.arc won't open, check the `log.txt` for details. Include the relevant lines from the `log.txt` when reporting issues if possible. 
