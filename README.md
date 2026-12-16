@@ -19,10 +19,11 @@ The program also supports opening an ARC file over the network by connecting to 
 ## Navigation
 Navigating the ARC file can be done with the mouse or the keyboard. Double click a folder to open it. Click the "Exit Folder" button to exit the current folder and go the parent folder. 
 
-The path bar above the file list shows the current folder. Click any of the path component buttons like `fighter` or `mario` to navigate directly to that folder. Click on an empty area in the path bar to edit the path as text and confirm the edit to change back to folder buttons. Modify the path in the textbox to navigate directly to the desired folder. For example, copy paste `fighter/mario/model/body/c00` into the textbox to avoid having to click `fighter` > `mario` > `model` > `body` > `c00` individually.   
+The path bar above the file list shows the current folder. Click any of the path component buttons like `fighter` or `mario` to navigate directly to that folder. 
 
-Keyboard shortcuts are listed below. 
-| Action | Keys |
+Click on an empty area in the path bar to edit the path as text and confirm the edit to change back to folder buttons. Modify the path in the textbox to navigate directly to the desired folder. For example, copy paste `fighter/mario/model/body/c00` into the textbox to avoid having to click `fighter` > `mario` > `model` > `body` > `c00` individually.   
+
+| Action | Keyboard Shortcut |
 | --- | --- |
 | Enter Selected Folder | Enter, Right Arrow, Cmd + Down Arrow |
 | Move Selection Up | Up Arrow | 
