@@ -103,9 +103,14 @@ impl Render for FileDetailsPanel {
                             .child(offset.to_string())
                             .child("Compressed")
                             .child(if *is_compressed { "True" } else { "False" })
-                            .child("Compressed Size")
-                            .child(compressed_size_text)
-                            .child("Decompressed Size")
+                            .when(*is_compressed, |this| {
+                                this.child("Compressed Size").child(compressed_size_text)
+                            })
+                            .child(if *is_compressed {
+                                "Decompressed Size"
+                            } else {
+                                "Size"
+                            })
                             .child(decompressed_size_text)
                             .when(*is_regional, |this| {
                                 this.child(

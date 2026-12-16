@@ -74,9 +74,11 @@ impl ArcData {
         file_path_in_arc: &str,
         region: Region,
     ) -> anyhow::Result<()> {
+        // Remove invalid characters like the ":" from "stream:".
+        let safe_path = os_safe_path(file_path_in_arc);
         // Normalize the path separators to match the OS.
         let full_path: PathBuf = Path::new(output_folder)
-            .join(file_path_in_arc)
+            .join(safe_path)
             .components()
             .collect();
 
@@ -487,14 +489,19 @@ fn format_size_in_bytes(value: u64, display_format: IntegerDisplayFormat) -> Str
     }
 }
 
-pub fn normalize_path(new_path: &str) -> String {
+pub fn normalize_path(path: &str) -> String {
     // Remove any leading "/" since no full ARC paths have this.
     // The root directory "/" is handled separately when loading files.
-    new_path
-        .replace("\\", "/")
+    path.replace("\\", "/")
         .replace("//", "/")
         .trim_start_matches("/")
         .into()
+}
+
+pub fn os_safe_path(path: &str) -> String {
+    // stream: -> stream and prebuilt: -> prebuilt to avoid invalid characters in paths.
+    // TODO: also append file extension to uncracked hash paths?
+    path.replace(":", "")
 }
 
 #[cfg(test)]
@@ -557,5 +564,17 @@ mod tests {
         );
         assert_eq!("fighter/mario", normalize_path("fighter/mario"));
         assert_eq!("", normalize_path("/"));
+    }
+
+    #[test]
+    fn os_safe_arc_paths() {
+        assert_eq!(
+            "prebuilt/final_00.h264",
+            os_safe_path("prebuilt:/final_00.h264")
+        );
+        assert_eq!(
+            "stream/movie/c2_howtoplay.webm",
+            os_safe_path("stream:/movie/c2_howtoplay.webm")
+        );
     }
 }

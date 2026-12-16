@@ -166,11 +166,13 @@ impl TableDelegate for ArcFilesTableDelegate {
                 })
                 .into_any_element(),
             "description" => row.description().to_string().into_any_element(),
-            "compressed_size" => row
-                .format_compressed_size(display_format)
+            "compressed_size" => div()
+                .child(row.format_compressed_size(display_format))
+                .text_right()
                 .into_any_element(),
-            "decompressed_size" => row
-                .format_decompressed_size(display_format)
+            "decompressed_size" => div()
+                .child(row.format_decompressed_size(display_format))
+                .text_right()
                 .into_any_element(),
             _ => div().into_any_element(),
         }
