@@ -1,5 +1,5 @@
 # Change Log
-## unreleased
+## 1.5.0 - 2026-12-16
 * Updated the folder path bar to support navigating directly to parent folders by clicking on them. Click on an empty area in the path bar to edit the path as text and confirm the edit to change back to folder buttons.
 * Updated the application logo for MacOS to use the "squircle" design to match design guidelines.
 * Added additional keyboard shortcuts for file navigation.
