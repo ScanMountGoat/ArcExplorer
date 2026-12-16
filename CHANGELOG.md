@@ -6,6 +6,7 @@
 * Added separate downloads for Intel and Apple silicon macs.
 * Updated the bundled hashes to the latest commit.
 * Added support for downloading and installing updates from the new release window.
+* Added information to the details panel to show if a file is localized like `ui/replace_patch/stage/stage_0/stage_0_ff_cave.bntx`.
 
 ## 1.4.5 - 2024-01-21
 * Upgraded to .NET 8.0.

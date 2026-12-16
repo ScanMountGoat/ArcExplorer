@@ -77,6 +77,7 @@ impl Render for FileDetailsPanel {
                         description,
                         is_compressed,
                         is_regional,
+                        is_localized,
                         compressed_size,
                         decompressed_size,
                         ..
@@ -121,6 +122,7 @@ impl Render for FileDetailsPanel {
                                 )
                                 .child("True")
                             })
+                            .when(*is_localized, |this| this.child("Localized").child("True"))
                             .into_any_element()
                     }
                 })
