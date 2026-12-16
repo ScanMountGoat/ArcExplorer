@@ -2,7 +2,7 @@
 
 use gpui_kit::{
     AppContext, Bounds, KeyBinding, TaskExt, WindowBounds, WindowOptions, application,
-    component::TitleBar, init, open_window,
+    component::TitleBar, init, open_window, px, size,
 };
 use tracing::error;
 
@@ -46,11 +46,12 @@ fn main() {
 
         initialize_themes(preferences.theme, cx);
 
+        let bounds = Bounds::centered(None, size(px(1500.0), px(1000.0)), cx);
         let options = WindowOptions {
             window_bounds: if preferences.start_maximized {
-                Some(WindowBounds::Maximized(Bounds::default()))
+                Some(WindowBounds::Maximized(bounds))
             } else {
-                None
+                Some(WindowBounds::Windowed(bounds))
             },
             ..TitleBar::window_options()
         };
