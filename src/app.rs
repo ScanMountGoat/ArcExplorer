@@ -181,6 +181,7 @@ pub struct Application {
     application_logo: Arc<Image>,
 
     is_running_task: bool,
+    status_message: SharedString,
 
     _subscriptions: Vec<Subscription>,
 }
@@ -365,6 +366,7 @@ impl Application {
             search_input,
             application_logo,
             is_running_task: false,
+            status_message: "".into(),
             _subscriptions: vec![table_sub, search_input_sub, region_select_sub, path_bar_sub],
         }
     }
@@ -432,7 +434,7 @@ impl Application {
                     })
                     .await;
 
-                end_indeterminate_task(&this, cx);
+                end_indeterminate_task("", &this, cx);
 
                 if let Some(new_arc) = new_arc {
                     // Update view state back on the UI context and notify for re-render
@@ -497,7 +499,7 @@ impl Application {
                             cx.notify();
                         });
 
-                        end_indeterminate_task(&handle.downgrade(), cx);
+                        end_indeterminate_task("", &handle.downgrade(), cx);
                     }
                 })
                 .detach();
@@ -614,16 +616,27 @@ impl Application {
             cx.spawn(async move |this, cx| {
                 start_indeterminate_task(&this, cx);
 
-                cx.background_spawn(async move {
-                    let start = std::time::Instant::now();
-                    match arc.extract_all_files(&output_folder, region) {
-                        Ok(_) => info!("Extracted all files in {:?}", start.elapsed()),
-                        Err(e) => error!("Failed to extract all files: {e:?}"),
-                    }
-                })
-                .await;
+                let count = cx
+                    .background_spawn(async move {
+                        let start = std::time::Instant::now();
+                        match arc.extract_all_files(&output_folder, region) {
+                            Ok(count) => {
+                                info!("Extracted all files in {:?}", start.elapsed());
+                                Some(count)
+                            }
+                            Err(e) => {
+                                error!("Failed to extract all files: {e:?}");
+                                None
+                            }
+                        }
+                    })
+                    .await;
 
-                end_indeterminate_task(&this, cx);
+                let message = match count {
+                    Some(count) => format!("Extracted {count} files"),
+                    None => "Failed to extract all files".to_string(),
+                };
+                end_indeterminate_task(message, &this, cx);
             })
             .detach();
         }
@@ -661,16 +674,34 @@ impl Application {
             cx.spawn(async move |this, cx| {
                 start_indeterminate_task(&this, cx);
 
-                cx.background_spawn(async move {
-                    let start = std::time::Instant::now();
-                    match arc.extract_file(&output_folder, &file, region) {
-                        Ok(_) => info!("Extracted {file} in {:?}", start.elapsed()),
-                        Err(e) => error!("Failed to extract {file}: {e:?}"),
-                    }
-                })
-                .await;
+                let extracted_file = file.clone();
+                let extracted_count = cx
+                    .background_spawn(async move {
+                        let start = std::time::Instant::now();
+                        match arc.extract_file(&output_folder, &file, region) {
+                            Ok(count) => {
+                                info!("Extracted {file} in {:?}", start.elapsed());
+                                Some(count)
+                            }
+                            Err(e) => {
+                                error!("Failed to extract {file}: {e:?}");
+                                None
+                            }
+                        }
+                    })
+                    .await;
 
-                end_indeterminate_task(&this, cx);
+                let message = match extracted_count {
+                    Some(count) => {
+                        if count > 1 {
+                            format!("Extracted {count} files from {extracted_file}")
+                        } else {
+                            format!("Extracted {extracted_file}")
+                        }
+                    }
+                    None => format!("Failed to extract {extracted_file}"),
+                };
+                end_indeterminate_task(message, &this, cx);
             })
             .detach();
         }
@@ -747,9 +778,14 @@ fn start_indeterminate_task(this: &WeakEntity<Application>, cx: &mut AsyncApp) {
     });
 }
 
-fn end_indeterminate_task(this: &WeakEntity<Application>, cx: &mut AsyncApp) {
+fn end_indeterminate_task(
+    message: impl Into<SharedString>,
+    this: &WeakEntity<Application>,
+    cx: &mut AsyncApp,
+) {
     let _ = this.update(cx, |state, cx| {
         state.is_running_task = false;
+        state.status_message = message.into();
         cx.notify();
     });
 }
@@ -1152,6 +1188,10 @@ impl Render for Application {
                                         .unwrap_or_default()
                                 ))
                             }),
+                    )
+                    .when(
+                        !self.is_running_task && !self.status_message.is_empty(),
+                        |this| this.left(self.status_message.clone()),
                     )
                     .when(log_count > 0, |this| {
                         this.right(
